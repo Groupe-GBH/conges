@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Congés GBH (test)</title>
+<meta name="theme-color" content="#0f6e6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Congés GBH">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest" id="manifeste">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<!-- Appli installable « Congés » — TEST V1 du 10/12/2026 — même serveur (Apps Script) et même classeur que l'appli actuelle -->
+<style>
+  :root{--fond:#eef0ec;--carte:#fff;--carte2:#f6f7f4;--encre:#18221e;--gris:#5a6762;--trait:#d6dcd7;--trait2:#b8c2bc;
+        --ok:#1e6b4c;--err:#a3241b;--err-c:#f8e5e3;--al:#94590a;--al-c:#f8eddc;--cj:#0f6e6e;--cj-c:#e0f1f0;}
+  *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
+  html{-webkit-text-size-adjust:100%;}
+  body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.45 -apple-system,"Segoe UI",system-ui,Roboto,sans-serif;}
+  .wrap{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;}
+  header{display:flex;justify-content:space-between;gap:12px;align-items:center;}
+  h1{margin:0;font-size:22px;} .qui{color:var(--gris);font-size:13.5px;}
+  .logo{height:54px;width:auto;max-width:42%;object-fit:contain;background:#fff;border:1px solid var(--trait);border-radius:8px;padding:4px 8px;}
+  .bandeau{border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;}
+  .bandeau[hidden]{display:none;}
+  .horsligne{background:var(--al-c);color:var(--al);}
+  .installer{background:var(--cj-c);color:var(--cj);display:flex;flex-direction:column;gap:8px;font-weight:500;}
+  .installer b{font-weight:700;} .installer .act{display:flex;gap:8px;flex-wrap:wrap;}
+  .info{background:#fff;border:1px solid var(--trait);color:var(--gris);font-weight:500;}
+  .panneau{background:var(--carte);border:1px solid var(--trait);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;}
+  .panneau[hidden]{display:none;}
+  h2{margin:0;font-size:17px;}
+  .champ{display:flex;flex-direction:column;gap:3px;} .champ label{font-size:13px;font-weight:600;color:var(--gris);}
+  .ligne2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;}
+  input,select,textarea{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--trait2);border-radius:7px;background:#fff;color:var(--encre);width:100%;min-width:0;}
+  input[type=date]{min-height:42px;}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--cj);outline-offset:1px;}
+  button{font:inherit;font-weight:600;font-size:15px;padding:11px 16px;border-radius:8px;border:1px solid var(--cj);background:var(--cj);color:#fff;cursor:pointer;}
+  button.sec{background:#fff;color:var(--cj);} button.mini{font-size:13px;padding:5px 10px;} button[disabled]{opacity:.5;}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;}
+  .bandeau-cj{background:var(--cj);color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .bandeau-cj small{font-weight:400;opacity:.92;font-size:13px;text-align:right;}
+  .per{border:1px dashed var(--trait2);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--carte2);}
+  .per .tete{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--gris);}
+  .puces{display:flex;flex-wrap:wrap;gap:6px;}
+  .puce{background:#fff;color:var(--encre);border:1px solid var(--trait2);border-radius:999px;padding:8px 13px;font-size:14.5px;}
+  .puce.on{background:var(--cj);color:#fff;border-color:var(--cj);}
+  .tot{background:var(--cj-c);color:var(--cj);border-radius:8px;padding:8px 10px;font-weight:600;font-size:14.5px;} .tot.err{background:var(--err-c);color:var(--err);}
+  .tot[hidden]{display:none;}
+  .types-cp{border-top:1px solid var(--trait);padding-top:8px;display:flex;flex-direction:column;gap:6px;}
+  .types-cp[hidden]{display:none;}
+  .types-cp .tt{font-size:13px;font-weight:600;color:var(--gris);}
+  .types-cp .ty{display:grid;grid-template-columns:minmax(0,1fr) 84px 18px;gap:8px;align-items:center;font-size:14.5px;}
+  .types-cp .ty label{display:flex;gap:8px;align-items:center;cursor:pointer;}
+  .types-cp input[type=checkbox]{width:20px;height:20px;accent-color:var(--cj);flex:none;}
+  .types-cp input[type=number]{padding:6px 8px;text-align:right;}
+  .types-cp .reste{font-size:13px;color:var(--gris);}
+  .nb-cp{font-size:13.5px;font-weight:600;color:var(--cj);margin:0;}
+  .sig{position:relative;border:1px solid var(--trait2);border-radius:8px;background:#fff;height:160px;touch-action:none;}
+  .sig canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;touch-action:none;}
+  .sig .vide-sig{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a9b3ad;pointer-events:none;font-size:15px;}
+  .note{margin:0;font-size:14px;color:var(--gris);} .note.err{color:var(--err);font-weight:600;} .note.ok{color:var(--ok);font-weight:600;}
+  .ok-envoi{background:#e1f0e8;color:var(--ok);border-radius:10px;padding:10px 12px;font-weight:600;}
+  .ok-envoi[hidden]{display:none;}
+  .item{border:1px solid var(--trait);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;background:var(--carte2);}
+  .item .t{font-weight:600;} .item .d{font-size:13px;color:var(--gris);}
+  .st{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;}
+  .st.acc{background:#e1f0e8;color:var(--ok);} .st.ref{background:var(--err-c);color:var(--err);} .st.att{background:var(--al-c);color:var(--al);} .st.file{background:#e7e9f3;color:#3b4a8a;}
+  .vide{color:var(--gris);text-align:center;padding:12px 0;}
+  .mesures{font-size:12px;color:var(--gris);text-align:center;font-family:ui-monospace,Consolas,monospace;}
+  #accueilCle textarea{min-height:90px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Demande de congés</h1><div class="qui" id="qui">Chargement…</div></div>
+    <img class="logo" id="logo" alt="" hidden>
+  </header>
+
+  <div class="bandeau horsligne" id="horsligne" hidden>📵 Pas de réseau : vous pouvez remplir la demande, elle partira toute seule au retour du réseau.</div>
+  <div class="bandeau installer" id="installer" hidden>
+    <span id="installer-txt"></span>
+    <div class="act"><button type="button" id="installer-btn" hidden>Installer l'application</button><button type="button" class="sec mini" id="installer-x">Plus tard</button></div>
+  </div>
+  <div class="bandeau info" id="maj" hidden></div>
+  <div class="bandeau horsligne" id="modeTest" hidden>MODE TEST : vos demandes sont vérifiées mais ni enregistrées ni envoyées.</div>
+
+  <!-- Pas de clé (appli installée sur iPhone, ouverte la 1re fois) -->
+  <section class="panneau" id="accueilCle" hidden>
+    <h2>Votre lien personnel</h2>
+    <p class="note">Collez ici le lien personnel reçu par SMS (une seule fois sur ce téléphone).</p>
+    <textarea id="cleTexte" placeholder="https://…#k=…"></textarea>
+    <p class="note" id="cleMsg"></p>
+    <div class="actions"><button type="button" id="cleOk">Valider</button></div>
+  </section>
+
+  <section id="cj" hidden style="display:flex;flex-direction:column;gap:12px">
+    <div class="bandeau-cj"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
+    <div class="ok-envoi" id="cj-ok" hidden></div>
+    <div class="panneau">
+      <h2>Période(s)</h2>
+      <div id="cj-per" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="actions" style="justify-content:flex-start"><button type="button" class="sec mini" id="cj-ajout">+ Ajouter une période</button></div>
+      <div class="tot" id="cj-tot" hidden></div>
+      <p class="nb-cp" id="cj-nb" hidden></p>
+    </div>
+    <div class="panneau">
+      <h2>Motif</h2>
+      <div class="puces" id="cj-motifs"></div>
+      <div class="champ" id="cj-prec-b" hidden><label for="cj-prec">Précisez le motif</label><input id="cj-prec" maxlength="150"></div>
+    </div>
+    <div class="panneau">
+      <h2>Signature</h2>
+      <div class="sig"><canvas id="cj-can"></canvas><span class="vide-sig" id="cj-vide">Signez ici avec le doigt</span></div>
+      <div class="actions"><button type="button" class="sec mini" id="cj-eff">Effacer la signature</button></div>
+    </div>
+    <p class="note" id="cj-msg"></p>
+    <div class="actions"><button type="button" id="cj-envoyer">Envoyer la demande</button></div>
+    <div class="panneau"><h2>Mes demandes</h2><div id="cj-liste" style="display:flex;flex-direction:column;gap:8px"></div></div>
+  </section>
+
+  <p class="mesures" id="mesures"></p>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
