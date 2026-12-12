@@ -1,10 +1,14 @@
 /* Service worker de « Mon espace GBH » : garde les fichiers de l'appli sur le téléphone
    pour une ouverture immédiate, même sans réseau. Les appels au serveur (Apps Script) ne passent jamais par ce cache.
-   Changer VERSION à chaque mise à jour des fichiers. */
-var VERSION = 'espace-V3.1';
-var FICHIERS = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+   À chaque mise à jour : changer VERSION ici ET le numéro « ?v= » dans index.html (et APP_VERSION dans app.js).
+   V3.2 : app.js et config.js sont demandés avec leur numéro de version (?v=3.2) et toujours redemandés à GitHub
+   (cache: 'reload' / 'no-cache') : un ancien app.js ne peut plus être servi avec un index.html récent. */
+var VERSION = 'espace-V3.2', V = '3.2';
+var FICHIERS = ['./index.html', './app.js?v=' + V, './config.js?v=' + V, './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FICHIERS); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) {
+    return c.addAll(FICHIERS.map(function (f) { return new Request(f, {cache: 'reload'}); }));   // copies fraîches, jamais celles du navigateur
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (L) {
@@ -14,10 +18,13 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== self.location.origin) return;   // serveur Apps Script : toujours en direct
-  // fichiers de l'appli : réponse immédiate depuis le téléphone, mise à jour en arrière-plan pour la fois suivante
+  var page = r.mode === 'navigate' || /\/(index\.html)?$/.test(u.pathname);
+  var cle = page ? new URL('index.html', self.registration.scope).href : u.href;   // la page (avec ?k=… ou #k=…) = index.html
+  // réponse immédiate depuis le téléphone, mise à jour en arrière-plan pour la fois suivante
   e.respondWith(caches.open(VERSION).then(function (c) {
-    return c.match(r, {ignoreSearch: true}).then(function (enCache) {
-      var reseau = fetch(r).then(function (rep) { if (rep && rep.ok) c.put(r, rep.clone()); return rep; }).catch(function () { return enCache; });
+    return c.match(cle).then(function (enCache) {
+      var reseau = fetch(new Request(cle, {cache: 'no-cache', credentials: 'same-origin'}))
+        .then(function (rep) { if (rep && rep.ok) c.put(cle, rep.clone()); return rep; }).catch(function () { return enCache; });
       return enCache || reseau;
     });
   }));

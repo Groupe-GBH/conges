@@ -10,6 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
+window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -98,7 +99,12 @@
   }
   $("installer-btn").addEventListener("click", function () { if (!INVITE) return; INVITE.prompt(); INVITE.userChoice.then(function () { INVITE = null; $("installer").hidden = true; }); });
   $("installer-x").addEventListener("click", function () { ecrire("installPlusTard", "1"); $("installer").hidden = true; });
-  if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").then(function (reg) { reg.update(); }).catch(function () {}); });
+    // V3.2 : nouvelle version installée → l'écran se recharge une fois tout seul (plus besoin de fermer / rouvrir)
+    var dejaControle = !!navigator.serviceWorker.controller, recharge = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (dejaControle && !recharge) { recharge = true; location.reload(); } });
+  }
 
   /* ---------- dates ---------- */
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
