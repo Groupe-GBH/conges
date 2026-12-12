@@ -3,55 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Congés GBH (test)</title>
-<meta name="theme-color" content="#0f6e6e">
+<title>Mon espace GBH</title>
+<meta name="theme-color" content="#24413a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Congés GBH">
+<meta name="apple-mobile-web-app-title" content="Mon espace">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest" id="manifeste">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<!-- Appli installable « Congés » — TEST V1 du 10/12/2026 — même serveur (Apps Script) et même classeur que l'appli actuelle -->
+<!-- Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH) : Mes heures, Congés, Arrêt maladie, Profil ; Note de frais et Carte ouvrent l'appli actuelle -->
 <style>
-  :root{--fond:#eef0ec;--carte:#fff;--carte2:#f6f7f4;--encre:#18221e;--gris:#5a6762;--trait:#d6dcd7;--trait2:#b8c2bc;
-        --ok:#1e6b4c;--err:#a3241b;--err-c:#f8e5e3;--al:#94590a;--al-c:#f8eddc;--cj:#0f6e6e;--cj-c:#e0f1f0;}
+  :root{--fond:#eef0ec;--carte:#fff;--carte2:#f6f7f4;--encre:#18221e;--gris:#55615c;--trait:#d6dcd7;--trait2:#b8c2bc;--fin:#edf0ed;
+        --ok:#1e6b4c;--ok-c:#e1f0e8;--err:#8f1f17;--err-v:#c0392b;--err-c:#fdecea;--al:#94590a;--al-c:#f8eddc;
+        --h:#8a4b08;--h-f:#6b3a06;--h-c:#fbf3ea;--h-t:#e3c9a8;--cj:#0f6e6e;--cj-c:#e0f1f0;--nf:#1d5a86;--cb:#5a3a8e;}
   *{box-sizing:border-box;}
   [hidden]{display:none !important;}
   html{-webkit-text-size-adjust:100%;}
   body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.45 -apple-system,"Segoe UI",system-ui,Roboto,sans-serif;}
-  .wrap{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;}
-  header{display:flex;justify-content:space-between;gap:12px;align-items:center;}
-  h1{margin:0;font-size:22px;} .qui{color:var(--gris);font-size:13.5px;}
-  .logo{height:54px;width:auto;max-width:42%;object-fit:contain;background:#fff;border:1px solid var(--trait);border-radius:8px;padding:4px 8px;}
-  .bandeau{border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;}
-  .bandeau[hidden]{display:none;}
+  .wrap{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;}
+  section.ecran{display:flex;flex-direction:column;gap:12px;}
+  h1{margin:0;font-size:22px;font-weight:700;} h2{margin:0;font-size:17px;}
+  .titre{display:flex;align-items:center;gap:10px;}
+  .retour{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:10px;background:#fff;border:1px solid var(--trait);padding:0;color:var(--encre);}
+  .tete-acc{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+  .tete-acc h1{font-size:24px;}
+  .qui{font-size:14px;color:var(--nf);font-weight:600;background:none;border:0;padding:0;min-height:30px;display:flex;align-items:center;gap:4px;text-align:left;cursor:pointer;}
+  .logo{height:52px;width:auto;max-width:40%;object-fit:contain;background:#fff;border:1px solid var(--trait);border-radius:8px;padding:4px 8px;}
+  .bandeau{border-radius:12px;padding:11px 14px;font-size:14px;font-weight:600;}
   .horsligne{background:var(--al-c);color:var(--al);}
-  .installer{background:var(--cj-c);color:var(--cj);display:flex;flex-direction:column;gap:8px;font-weight:500;}
-  .installer b{font-weight:700;} .installer .act{display:flex;gap:8px;flex-wrap:wrap;}
+  .test{background:#fff3c4;color:#6b5200;border:1px dashed #c9a400;}
   .info{background:#fff;border:1px solid var(--trait);color:var(--gris);font-weight:500;}
-  .panneau{background:var(--carte);border:1px solid var(--trait);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;}
-  .panneau[hidden]{display:none;}
-  h2{margin:0;font-size:17px;}
-  .champ{display:flex;flex-direction:column;gap:3px;} .champ label{font-size:13px;font-weight:600;color:var(--gris);}
+  .alerte{background:var(--err-c);color:var(--err);display:flex;gap:10px;align-items:center;border:0;width:100%;text-align:left;font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+  .installer{background:var(--cj-c);color:var(--cj);display:flex;flex-direction:column;gap:8px;font-weight:500;}
+  .installer .act{display:flex;gap:8px;flex-wrap:wrap;}
+  .gros{text-decoration:none;border:0;border-radius:16px;padding:16px 18px;display:flex;gap:16px;align-items:center;min-height:64px;width:100%;text-align:left;font:inherit;color:#fff;cursor:pointer;}
+  .gros b{font-size:19px;display:block;} .gros small{font-size:14px;opacity:.92;display:block;font-weight:400;}
+  .gros svg{flex:none;}
+  .g-h{background:var(--h);padding:20px 18px;} .g-cj{background:var(--cj);} .g-nf{background:var(--nf);} .g-cb{background:var(--cb);}
+  .g-ar{background:#fff;color:var(--err);border:2px solid var(--err-v);} .g-ar small{color:var(--gris);opacity:1;}
+  .pied{font-size:12px;color:var(--gris);text-align:center;}
+  .panneau{background:var(--carte);border:1px solid var(--trait);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;}
+  .lib{font-size:13px;font-weight:600;color:var(--gris);}
+  .champ{display:flex;flex-direction:column;gap:4px;} .champ label,.champ>span{font-size:13px;font-weight:600;color:var(--gris);}
   .ligne2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;}
-  input,select,textarea{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--trait2);border-radius:7px;background:#fff;color:var(--encre);width:100%;min-width:0;}
-  input[type=date]{min-height:42px;}
+  input,select,textarea{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--trait2);border-radius:8px;background:#fff;color:var(--encre);width:100%;min-width:0;}
+  input[type=date]{min-height:44px;}
   input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--cj);outline-offset:1px;}
-  button{font:inherit;font-weight:600;font-size:15px;padding:11px 16px;border-radius:8px;border:1px solid var(--cj);background:var(--cj);color:#fff;cursor:pointer;}
-  button.sec{background:#fff;color:var(--cj);} button.mini{font-size:13px;padding:5px 10px;} button[disabled]{opacity:.5;}
+  button{font:inherit;font-weight:600;font-size:15px;padding:11px 16px;border-radius:10px;border:1px solid var(--cj);background:var(--cj);color:#fff;cursor:pointer;min-height:44px;}
+  button.sec{background:#fff;color:var(--cj);} button.mini{font-size:13px;padding:5px 10px;min-height:34px;} button[disabled]{opacity:.5;}
   .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;}
-  .bandeau-cj{background:var(--cj);color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .note{margin:0;font-size:14px;color:var(--gris);} .note.err{color:var(--err);font-weight:600;} .note.ok{color:var(--ok);font-weight:600;}
+  .ok-envoi{background:var(--ok-c);color:#165a3d;border-radius:12px;padding:11px 14px;font-weight:600;}
+  /* ----- Mes heures ----- */
+  .b-h{background:var(--h);border-color:var(--h);color:#fff;} .b-h2{background:#fff;border:1.5px solid var(--h);color:var(--h);}
+  .grand{font-size:44px;font-weight:700;color:var(--h);line-height:1;}
+  .jour-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;} .jour-h span{font-size:15px;color:var(--gris);} .jour-h .grand{font-size:44px;color:var(--h);}
+  .puces{display:flex;flex-wrap:wrap;gap:6px;}
+  .chip{display:inline-flex;align-items:center;gap:2px;background:var(--h-c);color:var(--h-f);border:1px solid var(--h-t);border-radius:999px;padding:3px 3px 3px 12px;font-size:14px;font-weight:600;max-width:100%;}
+  .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .chip button{width:34px;height:34px;min-height:0;padding:0;border:0;background:transparent;color:var(--h-f);font-size:15px;flex:none;}
+  .ajout-ch{align-self:flex-start;color:var(--h);background:#fff;border:1.5px dashed #c99a66;}
+  .sugg{background:#fff;color:var(--h-f);border:1px solid var(--h-t);border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px;font-weight:500;}
+  .ajout-zone{display:flex;flex-direction:column;gap:8px;}
+  .ajout-zone .l{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;}
+  .case{display:flex;gap:10px;align-items:center;font-size:16px;min-height:44px;cursor:pointer;}
+  .case input{width:22px;height:22px;accent-color:var(--h);flex:none;padding:0;}
+  .deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .deux button{min-height:50px;font-size:16px;}
+  .etat-j{border-radius:10px;padding:10px 12px;font-weight:600;font-size:15px;}
+  .etat-j.ok{background:var(--ok-c);color:#165a3d;} .etat-j.abs{background:#e6eef5;color:var(--nf);} .etat-j.gris{background:var(--carte2);color:var(--gris);}
+  .semaine{background:#fff;border:1px solid var(--trait);border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;}
+  .sem-t{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px;font-weight:700;padding-bottom:6px;}
+  .sem-t .nav{display:flex;align-items:center;gap:4px;}
+  .sem-t .nav button{width:38px;height:38px;min-height:0;padding:0;background:#fff;color:var(--encre);border:1px solid var(--trait);}
+  .jl{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:42px;font-size:15px;border:0;border-top:1px solid var(--fin);background:transparent;color:var(--encre);padding:0 4px;width:100%;text-align:left;font-weight:400;border-radius:0;}
+  .jl:disabled{opacity:1;cursor:default;} .jl .d{text-align:right;}
+  .jl.ajd{background:var(--h-c);} .jl.rouge{color:var(--err);} .jl.rouge .d{font-weight:600;} .jl.futur{color:#6b7570;} .jl .abs{color:var(--nf);font-weight:600;}
+  .jl .v{color:var(--ok);font-weight:700;} .jl .att{color:#3b4a8a;font-weight:600;font-size:13px;}
+  .compteur{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .compteur button{width:64px;height:64px;border-radius:14px;font-size:30px;font-weight:700;padding:0;}
+  .compteur .c{display:flex;flex-direction:column;align-items:center;gap:2px;} .compteur .c span:last-child{font-size:15px;color:var(--gris);}
+  .raccourcis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+  .raccourcis button{background:#fff;color:var(--encre);border:1px solid var(--trait2);font-size:15px;padding:0;}
+  .raccourcis button.on{border:2px solid var(--h);color:var(--h);}
+  .plus11{background:var(--al-c);color:var(--al);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;}
+  .gros-b{min-height:54px;font-size:17px;font-weight:700;border-radius:12px;width:100%;}
+  /* ----- Arrêt maladie ----- */
+  .pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+  .pages .pg{position:relative;border:1px solid var(--trait2);border-radius:8px;overflow:hidden;background:var(--carte2);aspect-ratio:3/4;}
+  .pages img{width:100%;height:100%;object-fit:cover;display:block;}
+  .pages .pg button{position:absolute;top:4px;right:4px;width:34px;height:34px;min-height:0;padding:0;border-radius:999px;background:rgba(0,0,0,.6);border:0;font-size:15px;}
+  .pages .pg i{position:absolute;left:6px;bottom:4px;font-style:normal;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;}
+  .zone-photo{height:150px;background:var(--carte2);border:1px dashed var(--trait2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--gris);text-align:center;padding:10px;}
+  .b-ar{background:var(--err-v);border-color:var(--err-v);}
+  .rappel{background:var(--err-c);border:2px solid var(--err-v);color:var(--err);border-radius:16px;padding:16px;display:flex;gap:12px;align-items:flex-start;}
+  .rappel b{font-size:18px;display:block;margin-bottom:4px;} .rappel span{font-size:15px;line-height:1.45;}
+  .envoye{background:var(--ok-c);color:#165a3d;border-radius:16px;padding:16px;display:flex;gap:12px;align-items:flex-start;}
+  .envoye b{font-size:17px;display:block;margin-bottom:2px;} .envoye span{font-size:14px;line-height:1.45;}
+  /* ----- Congés (repris de l'appli test) ----- */
+  .bandeau-cj{background:var(--cj);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;}
   .bandeau-cj small{font-weight:400;opacity:.92;font-size:13px;text-align:right;}
   .per{border:1px dashed var(--trait2);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--carte2);}
   .per .tete{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--gris);}
-  .puces{display:flex;flex-wrap:wrap;gap:6px;}
-  .puce{background:#fff;color:var(--encre);border:1px solid var(--trait2);border-radius:999px;padding:8px 13px;font-size:14.5px;}
+  .puce{background:#fff;color:var(--encre);border:1px solid var(--trait2);border-radius:999px;padding:8px 13px;font-size:14.5px;min-height:40px;}
   .puce.on{background:var(--cj);color:#fff;border-color:var(--cj);}
   .tot{background:var(--cj-c);color:var(--cj);border-radius:8px;padding:8px 10px;font-weight:600;font-size:14.5px;} .tot.err{background:var(--err-c);color:var(--err);}
-  .tot[hidden]{display:none;}
   .types-cp{border-top:1px solid var(--trait);padding-top:8px;display:flex;flex-direction:column;gap:6px;}
-  .types-cp[hidden]{display:none;}
   .types-cp .tt{font-size:13px;font-weight:600;color:var(--gris);}
   .types-cp .ty{display:grid;grid-template-columns:minmax(0,1fr) 84px 18px;gap:8px;align-items:center;font-size:14.5px;}
   .types-cp .ty label{display:flex;gap:8px;align-items:center;cursor:pointer;}
@@ -62,43 +120,156 @@
   .sig{position:relative;border:1px solid var(--trait2);border-radius:8px;background:#fff;height:160px;touch-action:none;}
   .sig canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;touch-action:none;}
   .sig .vide-sig{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a9b3ad;pointer-events:none;font-size:15px;}
-  .note{margin:0;font-size:14px;color:var(--gris);} .note.err{color:var(--err);font-weight:600;} .note.ok{color:var(--ok);font-weight:600;}
-  .ok-envoi{background:#e1f0e8;color:var(--ok);border-radius:10px;padding:10px 12px;font-weight:600;}
-  .ok-envoi[hidden]{display:none;}
   .item{border:1px solid var(--trait);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;background:var(--carte2);}
   .item .t{font-weight:600;} .item .d{font-size:13px;color:var(--gris);}
   .st{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;}
-  .st.acc{background:#e1f0e8;color:var(--ok);} .st.ref{background:var(--err-c);color:var(--err);} .st.att{background:var(--al-c);color:var(--al);} .st.file{background:#e7e9f3;color:#3b4a8a;}
+  .st.acc{background:var(--ok-c);color:var(--ok);} .st.ref{background:var(--err-c);color:var(--err);} .st.att{background:var(--al-c);color:var(--al);} .st.file{background:#e7e9f3;color:#3b4a8a;}
   .vide{color:var(--gris);text-align:center;padding:12px 0;}
-  .mesures{font-size:12px;color:var(--gris);text-align:center;font-family:ui-monospace,Consolas,monospace;}
-  #accueilCle textarea{min-height:90px;}
+  #ecran-cle textarea{min-height:90px;}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div><h1>Demande de congés</h1><div class="qui" id="qui">Chargement…</div></div>
-    <img class="logo" id="logo" alt="" hidden>
-  </header>
-
-  <div class="bandeau horsligne" id="horsligne" hidden>📵 Pas de réseau : vous pouvez remplir la demande, elle partira toute seule au retour du réseau.</div>
-  <div class="bandeau installer" id="installer" hidden>
-    <span id="installer-txt"></span>
-    <div class="act"><button type="button" id="installer-btn" hidden>Installer l'application</button><button type="button" class="sec mini" id="installer-x">Plus tard</button></div>
-  </div>
+  <div class="bandeau horsligne" id="horsligne" hidden>📵 Pas de réseau : vos saisies sont gardées sur le téléphone et partiront toutes seules au retour du réseau.</div>
+  <div class="bandeau test" id="modeTest" hidden>MODE TEST : tout est vérifié, mais rien n'est enregistré ni envoyé.</div>
   <div class="bandeau info" id="maj" hidden></div>
-  <div class="bandeau horsligne" id="modeTest" hidden>MODE TEST : vos demandes sont vérifiées mais ni enregistrées ni envoyées.</div>
 
   <!-- Pas de clé (appli installée sur iPhone, ouverte la 1re fois) -->
-  <section class="panneau" id="accueilCle" hidden>
-    <h2>Votre lien personnel</h2>
-    <p class="note">Collez ici le lien personnel reçu par SMS (une seule fois sur ce téléphone).</p>
-    <textarea id="cleTexte" placeholder="https://…#k=…"></textarea>
-    <p class="note" id="cleMsg"></p>
-    <div class="actions"><button type="button" id="cleOk">Valider</button></div>
+  <section class="ecran" id="ecran-cle" hidden>
+    <h1>Mon espace</h1>
+    <div class="panneau">
+      <h2>Votre lien personnel</h2>
+      <p class="note">Collez ici le lien personnel reçu par SMS (une seule fois sur ce téléphone).</p>
+      <textarea id="cleTexte" placeholder="https://…#k=…"></textarea>
+      <p class="note" id="cleMsg"></p>
+      <div class="actions"><button type="button" id="cleOk">Valider</button></div>
+    </div>
   </section>
 
-  <section id="cj" hidden style="display:flex;flex-direction:column;gap:12px">
+  <!-- ================= ACCUEIL ================= -->
+  <section class="ecran" id="accueil" hidden>
+    <div class="tete-acc">
+      <div>
+        <h1>Mon espace</h1>
+        <button type="button" class="qui" id="qui" data-go="profil">Chargement…</button>
+      </div>
+      <img class="logo" id="logo" alt="" hidden>
+    </div>
+    <div class="bandeau installer" id="installer" hidden>
+      <span id="installer-txt"></span>
+      <div class="act"><button type="button" id="installer-btn" hidden>Installer l'application</button><button type="button" class="sec mini" id="installer-x">Plus tard</button></div>
+    </div>
+    <button type="button" class="bandeau alerte" id="acc-oubli" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
+      <span id="acc-oubli-t"></span>
+    </button>
+    <button type="button" class="gros g-h" id="go-heures" data-go="heures" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      <span><b>Mes heures</b><small id="go-heures-t">Ma journée à confirmer</small></span>
+    </button>
+    <button type="button" class="gros g-cj" id="go-conges" data-go="conges" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
+      <span><b>Demande de congés</b><small>Congés payés, RTT, récupération…</small></span>
+    </button>
+    <button type="button" class="gros g-ar" id="go-arret" data-go="arret" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#c0392b" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M12 8v8M8 12h8"></path></svg>
+      <span><b>Arrêt maladie</b><small>J'envoie la photo de mon arrêt</small></span>
+    </button>
+    <button type="button" class="gros g-nf" id="go-ndf" data-ext="ndf" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg>
+      <span><b>Note de frais</b><small>Payé avec mon argent ou mon véhicule</small></span>
+    </button>
+    <button type="button" class="gros g-cb" id="go-carte" data-ext="carte" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M3 10h18M7 15h3"></path></svg>
+      <span><b>Carte de la société</b><small>J'envoie le ticket, rien à me rembourser</small></span>
+    </button>
+    <p class="note err" id="acc-msg"></p>
+    <p class="pied" id="acc-ext" hidden>Note de frais et carte s'ouvrent dans l'application Notes de frais.</p>
+  </section>
+
+  <!-- ================= MES HEURES ================= -->
+  <section class="ecran" id="heures" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Mes heures</h1></div>
+    <button type="button" class="bandeau alerte" id="h-oubli" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
+      <span id="h-oubli-t"></span>
+    </button>
+    <div class="ok-envoi" id="h-ok" hidden></div>
+    <div class="panneau" id="h-jour"><!-- rempli par app.js --></div>
+    <div class="semaine" id="h-sem"></div>
+    <p class="pied" id="h-pied">Touchez un jour pour le confirmer ou le corriger</p>
+    <p class="note err" id="h-msg"></p>
+  </section>
+
+  <!-- ================= CORRIGER UNE JOURNÉE ================= -->
+  <section class="ecran" id="jour" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à Mes heures"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1 id="j-titre">Corriger</h1></div>
+    <div class="panneau">
+      <span class="lib">Heures travaillées</span>
+      <div class="compteur">
+        <button type="button" class="b-h2" id="j-moins" aria-label="Enlever un quart d'heure">−</button>
+        <div class="c"><span class="grand" id="j-h">8,5 h</span><span id="j-hm">8 h 30</span></div>
+        <button type="button" class="b-h" id="j-plus" aria-label="Ajouter un quart d'heure">+</button>
+      </div>
+      <span class="note" style="text-align:center;font-size:13px" id="j-hab"></span>
+      <div class="raccourcis" id="j-racc"></div>
+      <div class="plus11" id="j-11" hidden></div>
+    </div>
+    <div class="panneau">
+      <div class="champ"><span>Chantier(s) du jour</span><div class="puces" id="j-ch"></div></div>
+      <div class="ajout-zone" id="j-ajout"></div>
+      <label class="case" id="j-p-l" hidden><input type="checkbox" id="j-p"><span>Panier repas</span></label>
+      <label class="case" id="j-tk-l" hidden><input type="checkbox" id="j-tk"><span>Ticket restaurant</span></label>
+      <div class="champ"><label for="j-mot">Un mot pour le bureau (facultatif)</label><input id="j-mot" maxlength="200" placeholder="ex. finition à terminer, départ tardif"></div>
+    </div>
+    <p class="note err" id="j-msg"></p>
+    <button type="button" class="b-h gros-b" id="j-ok">Enregistrer</button>
+    <p class="pied">Le bureau voit la correction et peut la reprendre</p>
+  </section>
+
+  <!-- ================= ARRÊT MALADIE ================= -->
+  <section class="ecran" id="arret" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Arrêt maladie</h1></div>
+    <div class="panneau">
+      <span class="lib">1. Photo de l'arrêt</span>
+      <div class="zone-photo" id="ar-vide">Prenez votre arrêt en photo, bien à plat et lisible (une photo par page).</div>
+      <div class="pages" id="ar-pages" hidden></div>
+      <div class="deux">
+        <button type="button" id="ar-photo">Prendre une photo</button>
+        <button type="button" class="sec" id="ar-galerie">+ Depuis la galerie</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" id="ar-in-photo" hidden>
+      <input type="file" accept="image/*" multiple id="ar-in-galerie" hidden>
+    </div>
+    <div class="panneau">
+      <span class="lib">2. Dates de l'arrêt</span>
+      <div class="ligne2">
+        <div class="champ"><label for="ar-du">Du</label><input type="date" id="ar-du"></div>
+        <div class="champ"><label for="ar-au">Au</label><input type="date" id="ar-au"></div>
+      </div>
+      <span class="note" style="font-size:13px">Vos jours d'arrêt se remplissent tout seuls dans vos heures.</span>
+    </div>
+    <p class="note" style="font-size:13px;padding:0 4px" id="ar-dest"></p>
+    <p class="note err" id="ar-msg"></p>
+    <button type="button" class="b-ar gros-b" id="ar-envoyer">Envoyer mon arrêt</button>
+  </section>
+
+  <section class="ecran" id="arret-ok" hidden>
+    <div class="titre"><button type="button" class="retour" data-accueil aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Arrêt maladie</h1></div>
+    <div class="envoye">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#165a3d" stroke-width="2.2" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l2.5 2.5L16 9.5"></path></svg>
+      <div><b id="ao-t">Arrêt envoyé</b><span id="ao-d"></span></div>
+    </div>
+    <div class="rappel">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#c0392b" stroke-width="2.2" aria-hidden="true" style="flex:none"><path d="M12 3l9 16H3z"></path><path d="M12 10v4M12 17v.5"></path></svg>
+      <div><b>N'oubliez pas l'original</b><span>La photo sert à la déclaration. <b style="display:inline;font-size:inherit">Transmettez l'original papier de votre arrêt à votre employeur au plus vite</b> : il est gardé en cas de contrôle.</span></div>
+    </div>
+    <button type="button" class="gros-b" data-accueil>Retour à l'accueil</button>
+  </section>
+
+  <!-- ================= CONGÉS ================= -->
+  <section class="ecran" id="conges" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Demande de congés</h1></div>
     <div class="bandeau-cj"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
     <div class="ok-envoi" id="cj-ok" hidden></div>
     <div class="panneau">
@@ -123,7 +294,27 @@
     <div class="panneau"><h2>Mes demandes</h2><div id="cj-liste" style="display:flex;flex-direction:column;gap:8px"></div></div>
   </section>
 
-  <p class="mesures" id="mesures"></p>
+  <!-- ================= PROFIL ================= -->
+  <section class="ecran" id="profil" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Mon profil</h1></div>
+    <div class="panneau" style="gap:4px">
+      <b style="font-size:18px" id="pf-nom"></b>
+      <span class="note" id="pf-soc"></span>
+      <span class="note" style="font-size:12px">Une erreur sur votre nom ou votre société ? Prévenez Alexandre.</span>
+    </div>
+    <div class="panneau">
+      <div class="champ"><label for="pf-email">Mon e-mail (copie de mes notes et réponses)</label><input type="email" id="pf-email" autocomplete="email" inputmode="email"></div>
+      <p class="note" id="pf-msg"></p>
+      <button type="button" class="gros-b" style="background:var(--nf);border-color:var(--nf)" id="pf-ok">Enregistrer</button>
+    </div>
+    <div class="panneau" id="pf-veh" hidden>
+      <span style="font-weight:700">Mes véhicules (pour les IK)</span>
+      <span class="note">Pour le moment, vos véhicules se gèrent dans la note de frais.</span>
+      <button type="button" class="sec" style="align-self:flex-start;color:var(--nf);border-color:var(--nf)" data-ext="ndf">Ouvrir la note de frais</button>
+    </div>
+  </section>
+
+  <p class="pied" id="version"></p>
 </div>
 <script src="config.js"></script>
 <script src="app.js"></script>
