@@ -104,6 +104,30 @@
   .pages .pg i{position:absolute;left:6px;bottom:4px;font-style:normal;font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;}
   .zone-photo{height:150px;background:var(--carte2);border:1px dashed var(--trait2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--gris);text-align:center;padding:10px;}
   .b-ar{background:var(--err-v);border-color:var(--err-v);}
+  /* ----- Note de frais et carte (V3.3) ----- */
+  .b-nf{background:var(--nf);border-color:var(--nf);color:#fff;} .b-nf2{background:#fff;color:var(--nf);border:1.5px solid var(--nf);}
+  .b-cb{background:var(--cb);border-color:var(--cb);color:#fff;} .b-cb2{background:#fff;color:var(--cb);border:1.5px solid var(--cb);}
+  .zp-cb{background:#f4f1f9;border-color:#b9a6d6;}
+  .grands button{min-height:76px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:16px;}
+  .ln{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;border:0;border-top:1px solid var(--fin);background:transparent;color:var(--encre);padding:6px 2px;width:100%;text-align:left;font-weight:400;border-radius:0;}
+  .ln .j{display:flex;flex-direction:column;min-width:0;} .ln .j b{font-weight:600;font-size:15px;} .ln .j small{font-size:13px;color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ln .m{font-weight:700;font-size:15px;flex:none;} .ln .al{color:var(--al);font-size:12px;font-weight:600;white-space:normal;}
+  .tot-l{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:4px 2px;color:var(--gris);}
+  .tot-l.big{font-size:16px;font-weight:700;color:var(--encre);border-top:1.5px solid var(--trait2);padding-top:10px;margin-top:4px;} .tot-l.big span:last-child{color:var(--nf);}
+  .tot-nf{background:#e6eef5;color:var(--nf);border-radius:8px;padding:8px 10px;font-weight:600;font-size:14.5px;}
+  .km{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;}
+  .cnf input{accent-color:var(--nf);}
+  .rouge-sec{background:#fff;color:var(--err-v);border:1.5px solid var(--err-v);} .rouge-sec.conf{background:var(--err-v);color:#fff;}
+  .ac{position:relative;} .propos{list-style:none;margin:2px 0 0;padding:0;border:1px solid var(--trait2);border-radius:8px;background:#fff;max-height:240px;overflow:auto;box-shadow:0 4px 14px rgba(0,0,0,.08);}
+  .propos li{padding:10px 12px;font-size:15px;border-top:1px solid var(--fin);cursor:pointer;} .propos li:first-child{border-top:0;} .propos li.on{background:#e6eef5;}
+  .etape{border:1px dashed var(--trait2);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--carte2);}
+  .etape .tete{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--gris);}
+  .veh{border:1px solid var(--trait);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--carte2);}
+  .badge-ok{font-size:12px;font-weight:700;color:#165a3d;background:var(--ok-c);border-radius:999px;padding:2px 10px;align-self:flex-start;}
+  .badge-ko{font-size:12px;font-weight:700;color:var(--err);background:var(--err-c);border-radius:999px;padding:2px 10px;align-self:flex-start;}
+  .cpt-km{display:flex;flex-direction:column;gap:4px;font-size:14px;margin-top:6px;} .barre{height:8px;border-radius:99px;background:var(--trait2);overflow:hidden;} .barre i{display:block;height:100%;background:var(--nf);}
+  .barre.proche i{background:var(--al);}
+  .pdfp{display:flex;align-items:center;justify-content:center;height:100%;font-weight:700;color:var(--gris);}
   .rappel{background:var(--err-c);border:2px solid var(--err-v);color:var(--err);border-radius:16px;padding:16px;display:flex;gap:12px;align-items:flex-start;}
   .rappel b{font-size:18px;display:block;margin-bottom:4px;} .rappel span{font-size:15px;line-height:1.45;}
   .envoye{background:var(--ok-c);color:#165a3d;border-radius:16px;padding:16px;display:flex;gap:12px;align-items:flex-start;}
@@ -182,16 +206,15 @@
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#c0392b" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M12 8v8M8 12h8"></path></svg>
       <span><b>Arrêt maladie</b><small>J'envoie la photo de mon arrêt</small></span>
     </button>
-    <button type="button" class="gros g-nf" id="go-ndf" data-ext="ndf" hidden>
+    <button type="button" class="gros g-nf" id="go-ndf" data-go="ndf" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg>
       <span><b>Note de frais</b><small>Payé avec mon argent ou mon véhicule</small></span>
     </button>
-    <button type="button" class="gros g-cb" id="go-carte" data-ext="carte" hidden>
+    <button type="button" class="gros g-cb" id="go-carte" data-go="carte" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M3 10h18M7 15h3"></path></svg>
       <span><b>Carte de la société</b><small>J'envoie le ticket, rien à me rembourser</small></span>
     </button>
     <p class="note err" id="acc-msg"></p>
-    <p class="pied" id="acc-ext" hidden>Note de frais et carte s'ouvrent dans l'application Notes de frais.</p>
   </section>
 
   <!-- ================= MES HEURES ================= -->
@@ -311,24 +334,123 @@
     </div>
     <div class="panneau">
       <div class="champ"><label for="pf-email">Mon e-mail (copie de mes notes et réponses)</label><input type="email" id="pf-email" autocomplete="email" inputmode="email"></div>
-      <p class="note" id="pf-msg"></p>
-      <button type="button" class="gros-b" style="background:var(--nf);border-color:var(--nf)" id="pf-ok">Enregistrer</button>
     </div>
     <div class="panneau" id="pf-veh" hidden>
       <span style="font-weight:700">Mes véhicules (pour les IK)</span>
-      <span class="note">Pour le moment, vos véhicules se gèrent dans la note de frais.</span>
-      <button type="button" class="sec" style="align-self:flex-start;color:var(--nf);border-color:var(--nf)" data-ext="ndf">Ouvrir la note de frais</button>
+      <div id="pf-vehs" style="display:flex;flex-direction:column;gap:10px"></div>
+      <button type="button" class="sec" style="align-self:flex-start;color:var(--nf);border-color:var(--nf)" id="pf-add">+ Ajouter un véhicule</button>
+      <span class="note" style="font-size:13px">La carte grise est obligatoire pour saisir des trajets : la puissance fiscale (CV) est en case P.6. Le barème officiel est appliqué sur le cumul de l'année, véhicule par véhicule.</span>
     </div>
+    <p class="note" id="pf-msg"></p>
+    <button type="button" class="gros-b" style="background:var(--nf);border-color:var(--nf)" id="pf-ok">Enregistrer</button>
+  </section>
+
+  <!-- ================= CARTE DE LA SOCIÉTÉ ================= -->
+  <section class="ecran" id="carte" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <div><h1>Carte de la société</h1><span class="note" style="font-size:13px">Rien à me rembourser</span></div></div>
+    <div class="ok-envoi" id="cb-ok" hidden></div>
+    <div class="panneau">
+      <span class="lib">Photo du ticket ou de la facture</span>
+      <div class="zone-photo zp-cb" id="cb-vide">Prenez le ticket en photo, bien à plat (une photo par page).</div>
+      <div class="pages" id="cb-pages" hidden></div>
+      <div class="deux">
+        <button type="button" class="b-cb" id="cb-photo">Prendre une photo</button>
+        <button type="button" class="sec b-cb2" id="cb-fichier">+ Ajouter une page</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" id="cb-in-photo" hidden>
+      <input type="file" accept="image/*,application/pdf" id="cb-in-fichier" hidden>
+      <div class="champ ac"><label for="cb-ch">Chantier</label><input id="cb-ch" placeholder="nom ou code du chantier" autocomplete="off"></div>
+      <span class="note" style="font-size:12px">Laissez vide pour une dépense sans chantier (bureau, véhicule…).</span>
+    </div>
+    <p class="note" id="cb-msg"></p>
+    <button type="button" class="b-cb gros-b" id="cb-envoyer">Envoyer le ticket</button>
+    <div class="semaine"><div class="sem-t"><span>Mes tickets envoyés</span></div><div id="cb-liste"></div></div>
+  </section>
+
+  <!-- ================= NOTE DE FRAIS ================= -->
+  <section class="ecran" id="ndf" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <div><h1>Note de frais</h1><span class="note" style="font-size:13px" id="n-sous">À me rembourser</span></div></div>
+    <div class="bandeau alerte" id="n-refus" hidden style="cursor:default"></div>
+    <div class="ok-envoi" id="n-ok" hidden></div>
+    <div class="deux grands">
+      <button type="button" class="b-nf" id="b-trajet"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M3 16l2-6h14l2 6v3H3z"></path><circle cx="7.5" cy="19" r="1.5"></circle><circle cx="16.5" cy="19" r="1.5"></circle></svg><b>+ Trajet (IK)</b></button>
+      <button type="button" class="b-nf" id="b-frais"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="2"></rect><circle cx="12" cy="12.5" r="3.2"></circle><path d="M9 6l1.5-2h3L15 6"></path></svg><b>+ Frais (photo)</b></button>
+    </div>
+    <div class="semaine"><div class="sem-t"><span>Ma note en cours</span><span class="note" id="n-nb"></span></div><div id="n-liste"></div><div id="n-tot"></div></div>
+    <div class="panneau" id="n-cpt" hidden></div>
+    <p class="note" id="n-msg"></p>
+    <div class="deux"><button type="button" class="sec b-nf2" id="n-apercu">Aperçu du PDF</button><button type="button" class="b-nf" id="n-envoi">Envoyer ma note</button></div>
+    <p class="pied" id="n-dest"></p>
+    <div class="panneau" id="n-derniere" hidden></div>
+  </section>
+
+  <!-- ================= TRAJET (IK) ================= -->
+  <section class="ecran" id="trajet" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à la note de frais"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1 id="t-titre">Trajet en véhicule personnel</h1></div>
+    <div class="panneau">
+      <div class="ligne2">
+        <div class="champ"><label for="t-date">Date</label><input type="date" id="t-date"></div>
+        <div class="champ"><label for="t-veh">Véhicule</label><select id="t-veh"></select></div>
+      </div>
+      <div class="champ ac"><label for="t-dep">Départ</label><select id="t-dep"></select><input id="t-dep-txt" placeholder="Adresse de départ" hidden autocomplete="off"></div>
+      <div id="t-etapes" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button type="button" class="sec mini" style="align-self:flex-start;color:var(--nf);border-color:var(--nf)" id="t-add">+ Ajouter une étape</button>
+      <div class="champ ac"><label for="t-arr">Arrivée</label><select id="t-arr"></select><input id="t-arr-txt" placeholder="Adresse d'arrivée" hidden autocomplete="off"></div>
+      <label class="case cnf"><input type="checkbox" id="t-ar"><span>Retour au point de départ</span></label>
+      <div class="km"><div class="champ"><label for="t-km">Kilomètres</label><input id="t-km" inputmode="decimal"></div><button type="button" class="b-nf" id="t-calc">Calculer</button></div>
+      <p class="note" id="t-info"></p>
+      <div class="champ ac"><label for="t-ch">Chantier (facultatif)</label><input id="t-ch" placeholder="nom ou code du chantier" autocomplete="off"></div>
+      <div class="champ"><label for="t-mot">Désignation</label><input id="t-mot" placeholder="ex. réunion de chantier, visite client, formation"></div>
+      <div class="tot-nf" id="t-res" hidden></div>
+      <div class="plus11" id="t-seuil" hidden></div>
+    </div>
+    <p class="note" id="t-msg"></p>
+    <button type="button" class="b-nf gros-b" id="t-ok">Ajouter le trajet</button>
+    <button type="button" class="sec rouge-sec" id="t-suppr" hidden>Supprimer ce trajet</button>
+  </section>
+
+  <!-- ================= FRAIS ================= -->
+  <section class="ecran" id="frais" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à la note de frais"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1 id="f-titre">Frais</h1></div>
+    <div class="panneau">
+      <span class="lib">Justificatif</span>
+      <div class="zone-photo" id="f-apercu">Prenez le ticket en photo (ou choisissez un PDF).</div>
+      <div class="deux">
+        <button type="button" class="b-nf" id="f-photo">Prendre une photo</button>
+        <button type="button" class="sec b-nf2" id="f-fichier">Choisir un fichier</button>
+      </div>
+      <input type="file" accept="image/*" capture="environment" id="f-in-photo" hidden>
+      <input type="file" accept="image/*,application/pdf" id="f-in-fichier" hidden>
+    </div>
+    <div class="panneau">
+      <div class="ligne2">
+        <div class="champ"><label for="f-date">Date</label><input type="date" id="f-date"></div>
+        <div class="champ"><label for="f-cat">Nature</label><select id="f-cat"><option value="">—</option></select></div>
+      </div>
+      <p class="note" id="f-catnote" hidden style="font-size:13px;color:var(--al);font-weight:600"></p>
+      <div class="ligne2">
+        <div class="champ"><label for="f-ttc">Montant TTC (€)</label><input id="f-ttc" inputmode="decimal"></div>
+        <div class="champ" id="f-taux-bloc"><label for="f-taux">TVA</label><select id="f-taux"><option value="20 %">20 %</option><option value="10 %">10 %</option><option value="5,5 %">5,5 %</option><option value="0 %">Sans TVA</option><option value="plusieurs">Plusieurs taux</option></select></div>
+      </div>
+      <div class="champ" id="f-tva-bloc"><label for="f-tva">Montant de TVA (€)</label><input id="f-tva" inputmode="decimal"><span class="note" style="font-size:12px">Calculé tout seul ; corrigez-le s'il diffère du ticket.</span></div>
+      <div class="champ ac"><label for="f-ch">Chantier (facultatif)</label><input id="f-ch" placeholder="nom ou code du chantier" autocomplete="off"></div>
+      <div class="champ"><label for="f-desc">Désignation</label><input id="f-desc" placeholder="ex. repas équipe chantier, 3 personnes"></div>
+    </div>
+    <p class="note" id="f-msg"></p>
+    <button type="button" class="b-nf gros-b" id="f-ok">Ajouter le frais</button>
+    <button type="button" class="sec rouge-sec" id="f-suppr" hidden>Supprimer ce frais</button>
   </section>
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.2"></script>
-<script src="app.js?v=3.2"></script>
+<script src="config.js?v=3.3"></script>
+<script src="app.js?v=3.3"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.2';
+  var V = '3.3';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

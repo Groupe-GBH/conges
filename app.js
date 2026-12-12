@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.3";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -51,7 +51,7 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
   }
 
   /* ---------- écrans (le bouton « retour » du téléphone revient en arrière) ---------- */
-  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil"], ECRAN = "";
+  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais"], ECRAN = "";
   function montrer(id) {
     ECRANS.forEach(function (e) { $(e).hidden = e !== id; });
     ECRAN = id; window.scrollTo(0, 0);
@@ -67,8 +67,10 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
     if (id === "arret") preparerArret();
     if (id === "conges") $("cj-ok").hidden = true;
     if (id === "profil") preparerProfil();
+    if (id === "carte") preparerCarte();
+    if (id === "ndf") { afficherNote(); chargerNdf(afficherNote); }
   }
-  window.addEventListener("popstate", function (ev) { var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; entrer(id); montrer(id); });
+  window.addEventListener("popstate", function (ev) { var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; if ((id === "trajet" || id === "frais") && !N) id = "ndf"; entrer(id); montrer(id); });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-go],[data-retour],[data-accueil],[data-ext]");
     if (!b) return;
@@ -135,7 +137,7 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
     $("qui").insertAdjacentHTML("beforeend", '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>');
     if (ACC.logo) { $("logo").src = ACC.logo; $("logo").hidden = false; }
     $("go-heures").hidden = !a.heures; $("go-conges").hidden = !a.conges; $("go-arret").hidden = !a.arret;
-    $("go-ndf").hidden = !a.ndf; $("go-carte").hidden = !a.carte; $("acc-ext").hidden = !(a.ndf || a.carte); $("pf-veh").hidden = !a.ndf;
+    $("go-ndf").hidden = !a.ndf; $("go-carte").hidden = !a.carte; $("pf-veh").hidden = !a.ndf;
     if (!a.heures && !a.conges && !a.ndf && !a.carte && !a.arret) msg("acc-msg", "Aucun accès pour le moment : contactez Alexandre.", "err");
     majOubli();
     montrerInstall();
@@ -474,6 +476,509 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
   });
 
   /* =====================================================================
+     V3.3 — NOTE DE FRAIS et CARTE DE LA SOCIÉTÉ (mêmes fonctions serveur que l'application actuelle)
+     ===================================================================== */
+  var N = null, CH = [], CH_DEMANDE = false;
+  function eur(n) { return Number(n || 0).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €"; }
+  function nbFr(n) { return Number(n || 0).toLocaleString("fr-FR", {maximumFractionDigits: 1}); }
+  function vrai(v) { return v === true || v === "TRUE" || v === "Oui"; }
+  function reseauMsg(id, e) { msg(id, e.reseau ? "Pas de réseau : réessayez quand le téléphone capte." : (e.message || "Erreur : réessayez."), "err"); }
+  function enTest(id) { if (!SIMULATION) return false; msg(id, "MODE TEST : rien n'est enregistré ni envoyé pour les notes de frais et la carte.", "err"); return true; }
+  /** Données des notes de frais (lignes, véhicules, tickets…) : gardées sur le téléphone, rafraîchies à chaque ouverture. */
+  function chargerNdf(apres) {
+    if (!N) N = lireJson(K("ndf"), null);
+    if (N && apres) apres();
+    api("ndfInit").then(function (d) { N = d; ecrire(K("ndf"), JSON.stringify(d)); if (apres) apres(); }, function (e) { if (!N) { msg("n-msg", e.reseau ? "Pas de réseau : la note de frais s'ouvre seulement avec du réseau la première fois." : e.message, "err"); msg("cb-msg", $("n-msg").textContent, "err"); } });
+    if (!CH_DEMANDE) {
+      CH_DEMANDE = true; CH = lireJson(K("chantiersListe"), []);
+      api("chantiers").then(function (L) { CH = (L || []).map(function (c) { return c.filter(Boolean).join(" - "); }); ecrire(K("chantiersListe"), JSON.stringify(CH)); }, function () {});
+    }
+  }
+  function nomSociete() { var s = ((N && N.societes) || []).filter(function (x) { return x.code === (N && N.salarie.societe); })[0]; return s ? s.nom : ((ACC && ACC.salarie.societeNom) || ""); }
+
+  /* ---------- listes de propositions (chantiers, adresses) ---------- */
+  function sansAccent(x) { return String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+  function chercherChantier(q, cb) {
+    var mots = sansAccent(q).split(/\s+/).filter(Boolean), recents = lireJson(K("chantiers"), []);
+    var L = recents.concat(CH.filter(function (c) { return recents.indexOf(c) < 0; }));
+    cb(L.filter(function (c) { var t = sansAccent(c); return mots.every(function (m) { return t.indexOf(m) !== -1; }); }).slice(0, 8));
+  }
+  var IGN = "https://data.geopf.fr/geocodage/search?limit=5&autocomplete=1&q=", IGN_KO = false;
+  function chercherAdresses(q, cb) {
+    function serveur() { api("suggestions", {q: q}).then(function (L) { cb(L || []); }, function () { cb([]); }); }
+    if (IGN_KO) return serveur();
+    fetch(IGN + encodeURIComponent(q)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) { var L = (j.features || []).map(function (f) { return f.properties && f.properties.label; }).filter(Boolean); if (L.length) cb(L); else serveur(); })
+      .catch(function () { IGN_KO = true; serveur(); });
+  }
+  var SEQ = 0;
+  function autoListe(inp, chercher, mini, delai) {
+    var ul = el("ul", "propos"), t = null, sel = -1; ul.hidden = true; ul.setAttribute("role", "listbox");
+    inp.parentNode.insertBefore(ul, inp.nextSibling);
+    function fermer() { ul.hidden = true; ul.innerHTML = ""; sel = -1; }
+    function choisir(v) { inp.value = v; fermer(); inp.dispatchEvent(new Event("change")); }
+    inp.addEventListener("input", function () {
+      clearTimeout(t); var q = inp.value.trim(); if (q.length < mini) return fermer();
+      t = setTimeout(function () { var n = ++SEQ; chercher(q, function (L) {
+        if (n !== SEQ || document.activeElement !== inp) return; ul.innerHTML = ""; sel = -1;
+        if (!L.length) return fermer();
+        L.forEach(function (v) { var li = el("li", "", v); li.setAttribute("role", "option"); li.addEventListener("mousedown", function (e) { e.preventDefault(); choisir(v); }); li.addEventListener("click", function () { choisir(v); }); ul.appendChild(li); });
+        ul.hidden = false;
+      }); }, delai);
+    });
+    inp.addEventListener("keydown", function (e) {
+      if (ul.hidden) return; var li = ul.querySelectorAll("li");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + li.length) % li.length; Array.prototype.forEach.call(li, function (x, i) { x.classList.toggle("on", i === sel); }); }
+      else if (e.key === "Enter" && sel >= 0) { e.preventDefault(); choisir(li[sel].textContent); }
+      else if (e.key === "Escape") fermer();
+    });
+    inp.addEventListener("blur", function () { setTimeout(fermer, 200); });
+  }
+  ["cb-ch", "t-ch", "f-ch"].forEach(function (id) { autoListe($(id), chercherChantier, 1, 120); });
+  autoListe($("t-dep-txt"), chercherAdresses, 4, 300); autoListe($("t-arr-txt"), chercherAdresses, 4, 300);
+
+  /* ---------- fichiers : photo réduite (justificatifs, cartes grises) ou d'origine (tickets carte) ---------- */
+  function lireFichier(f, ok) {   // justificatif : 1600 px JPEG, PDF tel quel
+    if (f.type === "application/pdf") { var r = new FileReader(); r.onload = function () { ok({base64: r.result.split(",")[1], mime: "application/pdf"}, null); }; r.readAsDataURL(f); return; }
+    reduire(f).then(function (u) { ok({base64: u.split(",")[1], mime: "image/jpeg"}, u); }, function () { ok(null, null); });
+  }
+  function telecharger(r) {
+    var bin = atob(r.b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u], {type: "application/pdf"})), a = document.createElement("a");
+    a.href = url; a.download = r.nom; a.target = "_blank"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+  /* Ticket carte : le JPEG de l'appareil est mis tel quel dans le PDF (aucune recompression), comme dans l'application actuelle. */
+  function lireOriginal(f, ok) {
+    function octets(cb) { var r = new FileReader(); r.onload = function () { cb(new Uint8Array(r.result)); }; r.onerror = function () { ok(null); }; r.readAsArrayBuffer(f); }
+    if (f.type === "application/pdf") return octets(function (b) { ok({bytes: b, mime: "application/pdf"}); });
+    if (f.type === "image/jpeg") return octets(function (b) { ok(infosJpeg(b) ? {bytes: b, mime: "image/jpeg", url: URL.createObjectURL(f)} : null); });
+    var img = new Image(), url = URL.createObjectURL(f);
+    img.onload = function () {
+      var c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0);
+      c.toBlob(function (bl) { if (!bl) return ok(null); var r = new FileReader(); r.onload = function () { ok({bytes: new Uint8Array(r.result), mime: "image/jpeg", url: url}); }; r.readAsArrayBuffer(bl); }, "image/jpeg", 0.95);
+    };
+    img.onerror = function () { ok(null); }; img.src = url;
+  }
+  function infosJpeg(b) {
+    var i = 2, o = 1, w = 0, h = 0, comp = 3;
+    if (b[0] !== 0xFF || b[1] !== 0xD8) return null;
+    while (i + 4 < b.length) {
+      if (b[i] !== 0xFF) { i++; continue; }
+      var m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+      if (m === 0xE1 && b[i + 4] === 0x45 && b[i + 5] === 0x78 && b[i + 6] === 0x69 && b[i + 7] === 0x66) {
+        var t = i + 10, le = b[t] === 0x49, u16 = function (p) { return le ? b[p] | (b[p + 1] << 8) : (b[p] << 8) | b[p + 1]; };
+        var u32 = function (p) { return le ? (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16)) + b[p + 3] * 16777216 : b[p] * 16777216 + ((b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]); };
+        var ifd = t + u32(t + 4), n = u16(ifd);
+        for (var k = 0; k < n; k++) { var e = ifd + 2 + k * 12; if (u16(e) === 0x0112) { o = u16(e + 8); break; } }
+      }
+      if ((m >= 0xC0 && m <= 0xCF) && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) { h = (b[i + 5] << 8) | b[i + 6]; w = (b[i + 7] << 8) | b[i + 8]; comp = b[i + 9]; break; }
+      if (m === 0xD9 || m === 0xDA) break;
+      i += 2 + len;
+    }
+    return w && h ? {w: w, h: h, comp: comp, orient: [3, 6, 8].indexOf(o) !== -1 ? o : 1} : null;
+  }
+  function pdfDepuisPhotos(pages) {
+    var morceaux = [], taille = 0, offsets = [], enc = new TextEncoder();
+    function ecrireB(x) { var b = typeof x === "string" ? enc.encode(x) : x; morceaux.push(b); taille += b.length; }
+    function objet(n, corps, flux) { offsets[n] = taille; ecrireB(n + " 0 obj\n" + corps); if (flux) { ecrireB("\nstream\n"); ecrireB(flux); ecrireB("\nendstream"); } ecrireB("\nendobj\n"); }
+    var n = pages.length, kids = [];
+    for (var i = 0; i < n; i++) kids.push((3 + i * 3) + " 0 R");
+    ecrireB("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    objet(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    objet(2, "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>");
+    pages.forEach(function (p, i) {
+      var J = infosJpeg(p.bytes), tourne = J.orient === 6 || J.orient === 8;
+      var lw = tourne ? J.h : J.w, lh = tourne ? J.w : J.h, k = 842 / Math.max(lw, lh);
+      var W = Math.round(lw * k * 100) / 100, H = Math.round(lh * k * 100) / 100;
+      var m = J.orient === 3 ? [-W, 0, 0, -H, W, H] : J.orient === 6 ? [0, -H, W, 0, 0, H] : J.orient === 8 ? [0, H, -W, 0, W, 0] : [W, 0, 0, H, 0, 0];
+      var cs = J.comp === 1 ? "/DeviceGray" : J.comp === 4 ? "/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]" : "/DeviceRGB";
+      var contenu = "q " + m.join(" ") + " cm /Im" + i + " Do Q", o = 3 + i * 3;
+      objet(o, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im" + i + " " + (o + 2) + " 0 R >> >> /Contents " + (o + 1) + " 0 R >>");
+      objet(o + 1, "<< /Length " + enc.encode(contenu).length + " >>", contenu);
+      objet(o + 2, "<< /Type /XObject /Subtype /Image /Width " + J.w + " /Height " + J.h + " /ColorSpace " + cs + " /BitsPerComponent 8 /Filter /DCTDecode /Length " + p.bytes.length + " >>", p.bytes);
+    });
+    var xref = taille, nb = 3 + n * 3, x = "xref\n0 " + nb + "\n0000000000 65535 f \n";
+    for (var j = 1; j < nb; j++) x += ("000000000" + offsets[j]).slice(-10) + " 00000 n \n";
+    ecrireB(x + "trailer\n<< /Size " + nb + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+    var out = new Uint8Array(taille), pos = 0;
+    morceaux.forEach(function (b) { out.set(b, pos); pos += b.length; });
+    return out;
+  }
+  function enBase64(b) { var s = "", t = 0x8000; for (var i = 0; i < b.length; i += t) s += String.fromCharCode.apply(null, b.subarray(i, i + t)); return btoa(s); }
+
+  /* ---------- CARTE DE LA SOCIÉTÉ ---------- */
+  var PAGES_CB = [], JETON_CB = "", CB_MAX = 20 * 1024 * 1024;
+  function preparerCarte() { $("cb-ok").hidden = true; dessinerPagesCb(); chargerNdf(afficherTickets); afficherTickets(); }
+  function dessinerPagesCb() {
+    var Z = $("cb-pages"); Z.innerHTML = "";
+    PAGES_CB.forEach(function (p, i) {
+      var d = el("div", "pg"), v;
+      if (p.url) { v = el("img"); v.src = p.url; v.alt = "Page " + (i + 1); } else v = el("div", "pdfp", "PDF");
+      var x = el("button", "", "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer la page " + (i + 1));
+      x.addEventListener("click", function () { PAGES_CB.splice(i, 1); dessinerPagesCb(); });
+      d.appendChild(v); d.appendChild(x); d.appendChild(el("i", "", "page " + (i + 1))); Z.appendChild(d);
+    });
+    var pdf = PAGES_CB.length === 1 && PAGES_CB[0].mime === "application/pdf";
+    Z.hidden = !PAGES_CB.length; $("cb-vide").hidden = !!PAGES_CB.length;
+    $("cb-photo").textContent = PAGES_CB.length ? "+ Photo d'une autre page" : "Prendre une photo";
+    $("cb-photo").disabled = $("cb-fichier").disabled = pdf || PAGES_CB.length >= 10;
+    $("cb-fichier").textContent = PAGES_CB.length ? "+ Depuis la galerie" : "Choisir un fichier";
+  }
+  $("cb-photo").addEventListener("click", function () { $("cb-in-photo").click(); });
+  $("cb-fichier").addEventListener("click", function () { $("cb-in-fichier").click(); });
+  ["cb-in-photo", "cb-in-fichier"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      var f = this.files[0], inp = this; if (!f) return;
+      if (f.type === "application/pdf" && PAGES_CB.length) { inp.value = ""; return msg("cb-msg", "Un PDF s'envoie seul : retirez d'abord les photos.", "err"); }
+      msg("cb-msg", "Lecture de la photo…");
+      lireOriginal(f, function (c) {
+        inp.value = "";
+        if (!c) return msg("cb-msg", "Photo illisible : reprenez-la.", "err");
+        var total = PAGES_CB.reduce(function (t, p) { return t + p.bytes.length; }, 0) + c.bytes.length;
+        if (total > CB_MAX) return msg("cb-msg", "Trop lourd pour un seul envoi (20 Mo au maximum) : envoyez ce ticket en deux fois.", "err");
+        msg("cb-msg", ""); if (!PAGES_CB.length) JETON_CB = nouveauJeton();
+        PAGES_CB.push(c); dessinerPagesCb();
+      });
+    });
+  });
+  $("cb-envoyer").addEventListener("click", function () {
+    if (!PAGES_CB.length) return msg("cb-msg", "Prenez d'abord le ticket en photo.", "err");
+    if (enTest("cb-msg")) return;
+    var pdf; try { pdf = PAGES_CB[0].mime === "application/pdf" ? PAGES_CB[0].bytes : pdfDepuisPhotos(PAGES_CB); } catch (e) { return msg("cb-msg", "Impossible de préparer le PDF : reprenez les photos.", "err"); }
+    var ch = $("cb-ch").value.trim(), b = this; b.disabled = true; msg("cb-msg", "Envoi en cours… (gardez l'appli ouverte)");
+    api("ticket", {jeton: JETON_CB, chantier: ch, nbPages: PAGES_CB.length, pages: [{base64: enBase64(pdf), mime: "application/pdf"}]}).then(function (L) {
+      b.disabled = false; msg("cb-msg", ""); if (ch) retenirChantiers([ch]);
+      if (N) { N.tickets = L || []; ecrire(K("ndf"), JSON.stringify(N)); }
+      PAGES_CB = []; JETON_CB = ""; $("cb-ch").value = ""; dessinerPagesCb(); afficherTickets();
+      $("cb-ok").textContent = "✓ Ticket envoyé à la comptabilité de " + nomSociete() + ". Rien d'autre à faire."; $("cb-ok").hidden = false; window.scrollTo(0, 0);
+    }, function (e) { b.disabled = false; reseauMsg("cb-msg", e); });   // même jeton si on réessaie : pas de doublon
+  });
+  function afficherTickets() {
+    var L = $("cb-liste"); L.innerHTML = "";
+    var T = (N && N.tickets) || [];
+    if (!T.length) { L.appendChild(el("p", "vide", N ? "Aucun ticket envoyé pour le moment." : "Chargement…")); return; }
+    T.forEach(function (x) {
+      var r = el("div", "ln"), g = el("span", "j");
+      g.appendChild(el("b", "", String(x.le).slice(0, 10) + " · " + (x.chantier || "Sans chantier")));
+      r.appendChild(g); r.appendChild(el("span", "note", x.pages + " page" + (x.pages > 1 ? "s" : ""))); L.appendChild(r);
+    });
+  }
+
+  /* ---------- NOTE DE FRAIS : calcul des IK (barème officiel, cumul de l'année par véhicule) ---------- */
+  function montantAnnuel(d, cv, elec) {
+    var b = N.bareme.cv[Math.max(3, Math.min(7, Number(cv) || 3))], m;
+    if (d <= 5000) m = d * b.a; else if (d <= 20000) m = d * b.b + b.c; else m = d * b.e;
+    return elec ? m * N.bareme.majorationElectrique : m;
+  }
+  function calculIK(lignes) {
+    var cum = JSON.parse(JSON.stringify(N.cumuls || {}));
+    lignes.filter(function (l) { return l.type === "IK"; })
+      .sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)); })
+      .forEach(function (l) {
+        var k = String(l.date).slice(0, 4) + "|" + l.vehicule, av = cum[k] || 0, km = num(l.km);
+        l.montantIK = Math.round((montantAnnuel(av + km, l.cv, vrai(l.electrique)) - montantAnnuel(av, l.cv, vrai(l.electrique))) * 100) / 100;
+        l.seuil = N.seuils.filter(function (s) { return av <= s && av + km > s; })[0] || 0;
+        l.cumulApres = av + km; cum[k] = av + km;
+      });
+    return cum;
+  }
+  function totaux() {
+    calculIK(N.lignes);
+    var ik = N.lignes.filter(function (l) { return l.type === "IK"; }), fr2 = N.lignes.filter(function (l) { return l.type === "Frais"; });
+    var s = function (L, c) { return Math.round(L.reduce(function (t, l) { return t + num(l[c]); }, 0) * 100) / 100; };
+    return {ik: ik, frais: fr2, km: s(ik, "km"), totIK: s(ik, "montantIK"), totFrais: s(fr2, "ttc"), tva: s(fr2, "tva")};
+  }
+  function vehicule(id) { return ((N && N.vehicules) || []).filter(function (v) { return v.id === id; })[0]; }
+  function vehiculesOK() { return ((N && N.vehicules) || []).filter(function (v) { return v.carteId; }); }
+  function kmEnCours(v, an) { return N.lignes.filter(function (l) { return l.type === "IK" && l.vehicule === v && String(l.date).slice(0, 4) === an; }).reduce(function (t, l) { return t + num(l.km); }, 0); }
+  function compteur(v, an, enCours) {
+    var c = num((N.cumuls || {})[an + "|" + v.id]) + (enCours || 0), s = N.seuils.filter(function (x) { return c < x; })[0] || null, b = el("div", "cpt-km");
+    b.appendChild(el("div", "", v.nom + " · " + an + " : " + nbFr(c) + " km" + (enCours ? " (dont " + nbFr(enCours) + " km dans la note en cours)" : "")));
+    if (s) {
+      var bas = N.seuils.filter(function (x) { return x < s; }).pop() || 0, pct = Math.max(0, Math.min(100, (c - bas) / (s - bas) * 100));
+      var bar = el("div", "barre" + (s - c <= 500 ? " proche" : "")), i = el("i"); i.style.width = pct + "%"; bar.appendChild(i); b.appendChild(bar);
+      b.appendChild(el("span", "note", "Encore " + nbFr(s - c) + " km avant le changement de tranche des " + nbFr(s) + " km."));
+    } else b.appendChild(el("span", "note", "Au-delà de 20 000 km : dernière tranche du barème."));
+    return b;
+  }
+
+  /* ---------- NOTE DE FRAIS : écran principal ---------- */
+  function afficherNote() {
+    if (!N) { $("n-liste").innerHTML = ""; $("n-liste").appendChild(el("p", "vide", "Chargement de votre note…")); return; }
+    var t = totaux(), L = $("n-liste"); L.innerHTML = "";
+    var rf = N.refus; $("n-refus").hidden = !rf;
+    if (rf) $("n-refus").textContent = "Votre note du " + rf.periode + " a été refusée par " + rf.par + " le " + rf.le + " : « " + rf.motif + " ». Ses lignes sont revenues ci-dessous : corrigez-les puis renvoyez la note.";
+    $("n-nb").textContent = N.lignes.length ? N.lignes.length + " ligne" + (N.lignes.length > 1 ? "s" : "") : "";
+    if (!N.lignes.length) L.appendChild(el("p", "vide", "Aucune ligne pour le moment : ajoutez un trajet ou un frais."));
+    N.lignes.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }).forEach(function (l) {
+      var r = el("button", "ln"), g = el("span", "j"); r.type = "button";
+      var ik = l.type === "IK";
+      g.appendChild(el("b", "", (ik ? "Trajet" : l.categorie) + " · " + fr(String(l.date)).slice(0, 5)));
+      g.appendChild(el("small", "", ik ? [l.depart].concat(l.etapes ? [l.etapes] : [], [l.arrivee]).join(" → ") + (vrai(l.allerRetour) ? " → retour" : "") + " · " + nbFr(l.km) + " km" + (l.chantier ? " · " + l.chantier : "")
+                                       : [l.description, l.chantier, l.tva ? "TVA " + eur(l.tva) : ""].filter(Boolean).join(" · ") || "Justificatif en photo"));
+      if (l.seuil) g.appendChild(el("span", "al", "Passage des " + nbFr(l.seuil) + " km : changement de tranche du barème."));
+      r.appendChild(g); r.appendChild(el("span", "m", eur(ik ? l.montantIK : l.ttc)));
+      r.addEventListener("click", function () { if (ik) ouvrirTrajet(l); else ouvrirFrais(l); });
+      L.appendChild(r);
+    });
+    var T = $("n-tot"); T.innerHTML = "";
+    function ln(a, b, c) { var d = el("div", "tot-l" + (c ? " " + c : "")); d.appendChild(el("span", "", a)); d.appendChild(el("span", "", b)); T.appendChild(d); }
+    if (t.ik.length) ln("Indemnités kilométriques (" + nbFr(t.km) + " km)", eur(t.totIK));
+    if (t.frais.length) ln("Frais TTC (dont TVA récupérable " + eur(t.tva) + ")", eur(t.totFrais));
+    if (N.lignes.length) ln("Total à rembourser", eur(t.totIK + t.totFrais), "big");
+    var C = $("n-cpt"), an = String(new Date().getFullYear()); C.innerHTML = "";
+    var vs = (N.vehicules || []).filter(function (v) { return num((N.cumuls || {})[an + "|" + v.id]) || kmEnCours(v.id, an); });
+    C.hidden = !vs.length;
+    if (vs.length) { C.appendChild(el("b", "", "Kilomètres " + an + " par véhicule")); vs.forEach(function (v) { C.appendChild(compteur(v, an, kmEnCours(v.id, an))); }); }
+    var soc = (N.societes || []).filter(function (s) { return s.code === N.salarie.societe; })[0];
+    $("n-dest").textContent = soc ? "Envoyée " + (N.valideur ? "à " + N.valideur + " " : "") + "(comptabilité " + soc.nom + ") pour validation" + (N.salarie.email ? ", copie à " + N.salarie.email : "") + ". Gardez vos tickets papier jusqu'au remboursement." : "Société non renseignée : prévenez Alexandre.";
+    $("n-envoi").disabled = $("n-apercu").disabled = !N.lignes.length || !soc;
+    afficherDerniere();
+  }
+  $("b-trajet").addEventListener("click", function () { ouvrirTrajet(null); });
+  $("b-frais").addEventListener("click", function () { ouvrirFrais(null); });
+  $("n-apercu").addEventListener("click", function () {
+    var b = this; b.disabled = true; msg("n-msg", "Création de l'aperçu…");
+    api("apercu").then(function (r) { b.disabled = false; telecharger(r); msg("n-msg", "Aperçu ouvert (rien n'a été envoyé)." + (r.joints ? " " + r.joints + " justificatif(s) PDF seront joints au mail en plus." : ""), "ok"); },
+      function (e) { b.disabled = false; reseauMsg("n-msg", e); });
+  });
+  $("n-envoi").addEventListener("click", function () {
+    var b = this;
+    if (!b.dataset.c) { b.dataset.c = "1"; b.classList.add("b-ar"); b.textContent = "Confirmer l'envoi"; setTimeout(function () { delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note"; }, 8000); return; }
+    delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note";
+    if (enTest("n-msg")) return;
+    b.disabled = $("n-apercu").disabled = true; msg("n-msg", "Création du PDF et envoi… (gardez l'appli ouverte)");
+    api("envoyerNote").then(function (r) {
+      msg("n-msg", ""); $("n-ok").textContent = "✓ Note de " + eur(r.total) + " envoyée à " + r.a + " pour validation" + (r.copie ? " (copie à " + r.copie + ")" : "") + ". La note repart à zéro.";
+      $("n-ok").hidden = false; window.scrollTo(0, 0); chargerNdf(afficherNote);
+    }, function (e) { reseauMsg("n-msg", e); afficherNote(); });
+  });
+  function afficherDerniere() {
+    var b = $("n-derniere"), d = N.derniere; b.innerHTML = ""; b.hidden = !d; if (!d) return;
+    var valide = d.statut === "Validée";
+    b.appendChild(el("b", "", "Dernière note envoyée"));
+    b.appendChild(el("span", "note", "Le " + d.envoyeLe + " · période du " + d.periode + " · " + eur(d.total)));
+    b.appendChild(el("span", valide ? "badge-ok" : "badge-ko", valide ? "Validée par " + d.par + " le " + d.le : d.statut === "À valider" ? "En attente de validation" : d.statut));
+    var dl = el("button", "sec b-nf2", "Télécharger son PDF"); dl.type = "button";
+    dl.addEventListener("click", function () { dl.disabled = true; api("pdfDerniere").then(function (r) { dl.disabled = false; telecharger(r); }, function (e) { dl.disabled = false; reseauMsg("n-msg", e); }); });
+    var bx = el("div", "deux"); bx.appendChild(dl);
+    if (!valide) {
+      var r = el("button", "sec rouge-sec", "Rouvrir pour corriger"); r.type = "button";
+      r.addEventListener("click", function () {
+        if (!r.dataset.c) { r.dataset.c = "1"; r.classList.add("conf"); r.textContent = "Confirmer : rouvrir"; setTimeout(function () { delete r.dataset.c; r.classList.remove("conf"); r.textContent = "Rouvrir pour corriger"; }, 8000); return; }
+        if (enTest("n-msg")) return;
+        r.disabled = true; msg("n-msg", "Réouverture…");
+        api("rouvrir").then(function (d2) { d2.valideur = N.valideur; N = d2; $("n-ok").hidden = true; ecrire(K("ndf"), JSON.stringify(N)); afficherNote(); msg("n-msg", "Note rouverte : la comptabilité est prévenue. Corrigez les lignes puis renvoyez-la.", "ok"); },
+          function (e) { r.disabled = false; reseauMsg("n-msg", e); });
+      });
+      bx.appendChild(r);
+      b.appendChild(el("span", "note", "Une erreur ? Rouvrez-la : ses lignes reviennent ici, la comptabilité est prévenue qu'une version corrigée va suivre."));
+    }
+    b.appendChild(bx);
+  }
+
+  /* ---------- TRAJET ---------- */
+  var EDIT_T = null, CALC = "";
+  function remplirSites(s) {
+    s.innerHTML = ""; s.appendChild(new Option("—", ""));
+    (N.sites || []).forEach(function (x) { s.appendChild(new Option(x.nom, x.adresse)); });
+    s.appendChild(new Option("Autre adresse…", "*"));
+  }
+  function adresse(id) { var v = $(id).value; return v === "*" ? $(id + "-txt").value.trim() : v; }
+  function libAdresse(id) { var s = $(id); return s.value === "*" ? $(id + "-txt").value.trim() : (s.value ? s.options[s.selectedIndex].text : ""); }
+  function choisirAdresse(id, lib) {
+    var s = $(id), i = Array.prototype.findIndex.call(s.options, function (o) { return o.text === lib; });
+    if (i > 0) { s.selectedIndex = i; $(id + "-txt").hidden = true; } else { s.value = lib ? "*" : ""; $(id + "-txt").hidden = !lib; $(id + "-txt").value = lib || ""; }
+  }
+  ["t-dep", "t-arr"].forEach(function (id) { $(id).addEventListener("change", function () { $(id + "-txt").hidden = $(id).value !== "*"; if ($(id).value === "*") $(id + "-txt").focus(); majTrajet(); }); });
+  var nE = 0;
+  function ajouterEtape(lib) {
+    if ($("t-etapes").children.length >= 8) return msg("t-msg", "8 étapes au maximum.", "err");
+    var i = ++nE, b = el("div", "etape ac");
+    b.innerHTML = "<div class='tete'><label for='t-e" + i + "'>Étape</label><button type='button' class='sec mini'>Retirer</button></div><select id='t-e" + i + "'></select><input id='t-e" + i + "-txt' placeholder=\"Adresse de l'étape\" hidden autocomplete='off'>";
+    var s = b.querySelector("select"); remplirSites(s); autoListe(b.querySelector("input"), chercherAdresses, 4, 300);
+    s.addEventListener("change", function () { $(s.id + "-txt").hidden = s.value !== "*"; if (s.value === "*") $(s.id + "-txt").focus(); majTrajet(); });
+    b.querySelector("button").addEventListener("click", function () { b.remove(); numeroter(); majTrajet(); });
+    $("t-etapes").appendChild(b); if (lib) choisirAdresse(s.id, lib); numeroter();
+  }
+  function numeroter() { Array.prototype.forEach.call($("t-etapes").children, function (b, i) { b.querySelector("label").textContent = "Étape " + (i + 1); }); }
+  function etapes() { return Array.prototype.map.call($("t-etapes").querySelectorAll("select"), function (s) { return {adr: adresse(s.id), lib: libAdresse(s.id)}; }).filter(function (x) { return x.adr; }); }
+  function signatureT() { return [adresse("t-dep")].concat(etapes().map(function (x) { return x.adr; }), [adresse("t-arr")]).join("|"); }
+  $("t-add").addEventListener("click", function () { ajouterEtape(""); });
+  function ouvrirTrajet(l) {
+    if (!N) return;
+    EDIT_T = l ? l.id : null; CALC = ""; msg("t-msg", ""); msg("t-info", "");
+    var s = $("t-veh"); s.innerHTML = "";
+    vehiculesOK().forEach(function (v) { s.appendChild(new Option(v.nom + (vrai(v.electrique) ? " (élec.)" : ""), v.id)); });
+    if (!vehiculesOK().length) s.appendChild(new Option((N.vehicules || []).length ? "Ajoutez la carte grise dans Mon profil" : "Ajoutez un véhicule dans Mon profil", ""));
+    remplirSites($("t-dep")); remplirSites($("t-arr")); $("t-etapes").innerHTML = "";
+    $("t-date").value = l ? l.date : ajd(); $("t-ar").checked = l ? vrai(l.allerRetour) : false; $("t-km").value = l ? String(l.km).replace(".", ",") : "";
+    $("t-ch").value = l ? l.chantier || "" : ""; $("t-mot").value = l ? l.description || "" : "";
+    choisirAdresse("t-dep", l ? l.depart : ""); choisirAdresse("t-arr", l ? l.arrivee : "");
+    if (l) { s.value = l.vehicule; String(l.etapes || "").split(" → ").filter(Boolean).forEach(ajouterEtape); }
+    $("t-titre").textContent = l ? "Trajet du " + fr(String(l.date)).slice(0, 5) : "Trajet en véhicule personnel";
+    $("t-ok").textContent = l ? "Enregistrer la modification" : "Ajouter le trajet"; $("t-suppr").hidden = !l; $("t-suppr").classList.remove("conf"); delete $("t-suppr").dataset.c; $("t-suppr").textContent = "Supprimer ce trajet";
+    if (!vehiculesOK().length) msg("t-msg", "Ajoutez votre véhicule et sa carte grise dans « Mon profil » (touchez votre nom sur l'accueil).", "err");
+    majTrajet(); aller("trajet");
+  }
+  $("t-calc").addEventListener("click", function () {
+    var a = adresse("t-dep"), b = adresse("t-arr"), et = etapes(), ar = $("t-ar").checked;
+    if (!a || !b) return msg("t-msg", "Choisissez le départ et l'arrivée.", "err");
+    msg("t-msg", ""); msg("t-info", "Calcul de la distance…"); var bt = this; bt.disabled = true;
+    api("distance", {depart: a, arrivee: b, etapes: et.map(function (x) { return x.adr; }), retour: ar}).then(function (r) {
+      bt.disabled = false; CALC = signatureT(); $("t-km").value = String(r.total).replace(".", ",");
+      var pts = [libAdresse("t-dep")].concat(et.map(function (x) { return x.lib; }), [libAdresse("t-arr")]).concat(ar ? [libAdresse("t-dep")] : []);
+      msg("t-info", nbFr(r.total) + " km par la route : " + pts.map(function (p, i) { return i ? "→ " + p + (r.legs[i - 1] != null ? " (" + nbFr(r.legs[i - 1]) + " km)" : "") : p; }).join(" ") + "." +
+        (r.adresses && r.adresses.length ? " Adresses comprises par Google Maps : " + r.adresses.join(" → ") + "." : ""), "ok");
+      majTrajet();
+    }, function (e) { bt.disabled = false; msg("t-info", ""); reseauMsg("t-msg", e); });
+  });
+  $("t-ar").addEventListener("change", function () {
+    if (CALC && CALC === signatureT()) return $("t-calc").click();
+    var k = num($("t-km").value); if (!k) return;
+    if (etapes().length) return msg("t-msg", "Touchez « Calculer » pour mettre à jour les kilomètres.", "err");
+    $("t-km").value = String(Math.round(($("t-ar").checked ? k * 2 : k / 2) * 10) / 10).replace(".", ","); majTrajet();
+  });
+  ["t-km", "t-veh", "t-date"].forEach(function (id) { $(id).addEventListener("input", majTrajet); $(id).addEventListener("change", majTrajet); });
+  function majTrajet() {
+    var v = vehicule($("t-veh").value), km = num($("t-km").value); $("t-seuil").hidden = true;
+    if (!N || !v || !km || !$("t-date").value) { $("t-res").hidden = true; return; }
+    var essai = N.lignes.filter(function (l) { return l.id !== EDIT_T; }).concat([{id: "zzzz", type: "IK", date: $("t-date").value, km: km, vehicule: v.id, cv: v.cv, electrique: v.electrique}]);
+    calculIK(essai); var x = essai[essai.length - 1];
+    $("t-res").hidden = false; $("t-res").textContent = nbFr(km) + " km → " + eur(x.montantIK) + " d'indemnités";
+    if (x.seuil) { $("t-seuil").hidden = false; $("t-seuil").textContent = "Avec ce trajet, « " + v.nom + " » dépasse " + nbFr(x.seuil) + " km en " + String(x.date).slice(0, 4) + " (" + nbFr(x.cumulApres) + " km) : le barème change de tranche, le montant par km est plus bas à partir de maintenant, c'est normal."; }
+  }
+  $("t-ok").addEventListener("click", function () {
+    var v = vehicule($("t-veh").value), km = num($("t-km").value);
+    if (!v) return msg("t-msg", "Ajoutez votre véhicule et sa carte grise dans « Mon profil ».", "err");
+    if (!v.carteId) return msg("t-msg", "Ajoutez la carte grise de ce véhicule dans « Mon profil ».", "err");
+    if (!$("t-date").value || !adresse("t-dep") || !adresse("t-arr") || !km) return msg("t-msg", "Date, départ, arrivée et kilomètres sont obligatoires.", "err");
+    if (enTest("t-msg")) return;
+    var l = {id: EDIT_T || undefined, type: "IK", date: $("t-date").value, depart: libAdresse("t-dep"), arrivee: libAdresse("t-arr"),
+             etapes: etapes().map(function (x) { return x.lib; }).join(" → "), allerRetour: $("t-ar").checked, km: km,
+             vehicule: v.id, vehiculeNom: v.nom, cv: v.cv, electrique: vrai(v.electrique), description: $("t-mot").value.trim(), chantier: $("t-ch").value.trim()};
+    var b = this, ed = !!EDIT_T, alerte = $("t-seuil").hidden ? "" : " " + $("t-seuil").textContent; b.disabled = true; msg("t-msg", "Enregistrement…");
+    api("ligne", {ligne: l}).then(function (L) {
+      b.disabled = false; N.lignes = L; ecrire(K("ndf"), JSON.stringify(N)); if (l.chantier) retenirChantiers([l.chantier]);
+      $("n-ok").textContent = (ed ? "✓ Trajet modifié." : "✓ Trajet ajouté à la note.") + alerte; $("n-ok").hidden = false; history.back();
+    }, function (e) { b.disabled = false; reseauMsg("t-msg", e); });
+  });
+
+  /* ---------- FRAIS ---------- */
+  var EDIT_F = null, PHOTO = null;
+  function categorie() { return ((N && N.categories) || []).filter(function (c) { return c.nom === $("f-cat").value; })[0] || {tva: true}; }
+  function majTva() {
+    var t = $("f-taux").value, ttc = num($("f-ttc").value), r = {"20 %": 0.2, "10 %": 0.1, "5,5 %": 0.055, "0 %": 0}[t];
+    if (t === "plusieurs") { $("f-tva").value = ""; $("f-tva").placeholder = "total de TVA du ticket"; return; }
+    $("f-tva").placeholder = ""; $("f-tva").value = ttc ? String(Math.round((ttc - ttc / (1 + r)) * 100) / 100).replace(".", ",") : "";
+  }
+  $("f-taux").addEventListener("change", majTva); $("f-ttc").addEventListener("input", majTva);
+  $("f-cat").addEventListener("change", function () {
+    var c = categorie(); $("f-taux-bloc").hidden = $("f-tva-bloc").hidden = !c.tva;
+    if (c.taux) $("f-taux").value = c.taux;
+    var n = c.note || (c.tva ? "" : "TVA non récupérable : seul le montant TTC est saisi.");
+    $("f-catnote").hidden = !n; $("f-catnote").textContent = n; majTva();
+  });
+  function apercuFrais(texte, url) {
+    var A = $("f-apercu"); A.innerHTML = "";
+    if (url) { var im = el("img"); im.src = url; im.alt = "Justificatif"; im.style.maxWidth = "100%"; im.style.maxHeight = "100%"; im.style.objectFit = "contain"; A.appendChild(im); } else A.textContent = texte;
+  }
+  $("f-photo").addEventListener("click", function () { $("f-in-photo").click(); });
+  $("f-fichier").addEventListener("click", function () { $("f-in-fichier").click(); });
+  ["f-in-photo", "f-in-fichier"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      var f = this.files[0], inp = this; if (!f) return; apercuFrais("Préparation…");
+      lireFichier(f, function (c, data) { inp.value = ""; if (!c) return apercuFrais("Fichier illisible : reprenez la photo."); PHOTO = c; apercuFrais("PDF prêt : " + f.name, data); });
+    });
+  });
+  function ouvrirFrais(l) {
+    if (!N) return;
+    EDIT_F = l ? l.id : null; PHOTO = null; msg("f-msg", "");
+    var S = $("f-cat"); if (S.options.length < 2) (N.categories || []).forEach(function (c) { S.appendChild(new Option(c.nom, c.nom)); });
+    $("f-date").value = l ? l.date : ajd(); S.value = l ? l.categorie : ""; S.dispatchEvent(new Event("change"));
+    $("f-desc").value = l ? l.description || "" : ""; $("f-ch").value = l ? l.chantier || "" : ""; $("f-ttc").value = l ? String(l.ttc).replace(".", ",") : "";
+    if (l && /%/.test(l.tauxTva)) $("f-taux").value = l.tauxTva; else if (l && l.tauxTva === "plusieurs taux") $("f-taux").value = "plusieurs";
+    $("f-tva").value = l ? String(l.tva || "").replace(".", ",") : "";
+    apercuFrais(l ? "Justificatif déjà enregistré : reprenez une photo seulement pour le remplacer." : "Prenez le ticket en photo (ou choisissez un PDF).");
+    $("f-titre").textContent = l ? l.categorie + " du " + fr(String(l.date)).slice(0, 5) : "Frais";
+    $("f-ok").textContent = l ? "Enregistrer la modification" : "Ajouter le frais"; $("f-suppr").hidden = !l; $("f-suppr").classList.remove("conf"); delete $("f-suppr").dataset.c; $("f-suppr").textContent = "Supprimer ce frais";
+    aller("frais");
+  }
+  $("f-ok").addEventListener("click", function () {
+    var ttc = num($("f-ttc").value), c = categorie();
+    if (!$("f-cat").value || !ttc || !$("f-date").value) return msg("f-msg", "Date, nature et montant TTC sont obligatoires.", "err");
+    if (!PHOTO && !EDIT_F) return msg("f-msg", "Prenez la photo du justificatif.", "err");
+    if (enTest("f-msg")) return;
+    var l = {id: EDIT_F || undefined, type: "Frais", date: $("f-date").value, categorie: $("f-cat").value, description: $("f-desc").value.trim(), chantier: $("f-ch").value.trim(),
+             ttc: ttc, tauxTva: !c.tva ? "non récupérable" : $("f-taux").value === "plusieurs" ? "plusieurs taux" : $("f-taux").value, tva: c.tva ? num($("f-tva").value) : 0};
+    var b = this, ed = !!EDIT_F; b.disabled = true; msg("f-msg", "Envoi de la photo et enregistrement…");
+    api("ligne", {ligne: l, photo: PHOTO}).then(function (L) {
+      b.disabled = false; N.lignes = L; ecrire(K("ndf"), JSON.stringify(N)); if (l.chantier) retenirChantiers([l.chantier]); PHOTO = null;
+      $("n-ok").textContent = ed ? "✓ Frais modifié." : "✓ Frais ajouté à la note."; $("n-ok").hidden = false; history.back();
+    }, function (e) { b.disabled = false; reseauMsg("f-msg", e); });
+  });
+  function boutonSupprimer(id, getId, cible) {
+    $(id).addEventListener("click", function () {
+      var b = this;
+      if (!b.dataset.c) { b.dataset.c = "1"; b.classList.add("conf"); b.textContent = "Confirmer la suppression"; setTimeout(function () { delete b.dataset.c; b.classList.remove("conf"); b.textContent = id === "t-suppr" ? "Supprimer ce trajet" : "Supprimer ce frais"; }, 6000); return; }
+      if (enTest(cible)) return;
+      b.disabled = true; msg(cible, "Suppression…");
+      api("supprimerLigne", {id: getId()}).then(function (L) { b.disabled = false; N.lignes = L; ecrire(K("ndf"), JSON.stringify(N)); $("n-ok").textContent = "✓ Ligne supprimée."; $("n-ok").hidden = false; history.back(); },
+        function (e) { b.disabled = false; reseauMsg(cible, e); });
+    });
+  }
+  boutonSupprimer("t-suppr", function () { return EDIT_T; }, "t-msg");
+  boutonSupprimer("f-suppr", function () { return EDIT_F; }, "f-msg");
+
+  /* ---------- MON PROFIL : véhicules (carte grise obligatoire pour les trajets) ---------- */
+  var CARTES = {}, nV = 0;
+  function preparerVehicules() {
+    if (!ACC || !ACC.acces || !ACC.acces.ndf) return;
+    var Z = $("pf-vehs"); Z.innerHTML = ""; CARTES = {};
+    if (!N) { Z.appendChild(el("p", "vide", "Chargement de vos véhicules…")); chargerNdf(preparerVehicules); return; }
+    (N.vehicules || []).forEach(ajouterVehicule);
+    if (!(N.vehicules || []).length) ajouterVehicule({});
+  }
+  function ajouterVehicule(v) {
+    var b = el("div", "veh"), i = ++nV;
+    b.dataset.id = v.id || ("V" + Date.now() + Math.floor(Math.random() * 1000));
+    b.innerHTML = "<div class='ligne2'><div class='champ'><label for='v-nom" + i + "'>Véhicule</label><input id='v-nom" + i + "' data-k='nom' placeholder='ex. Clio grise'></div>" +
+      "<div class='champ'><label for='v-imm" + i + "'>Immatriculation</label><input id='v-imm" + i + "' data-k='immat' placeholder='AB-123-CD'></div></div>" +
+      "<div class='ligne2'><div class='champ'><label for='v-cv" + i + "'>Puissance (case P.6)</label><select id='v-cv" + i + "' data-k='cv'><option value=''>—</option><option value='3'>3 CV et moins</option><option value='4'>4 CV</option><option value='5'>5 CV</option><option value='6'>6 CV</option><option value='7'>7 CV et plus</option></select></div>" +
+      "<label class='case cnf' style='align-self:end'><input type='checkbox' data-k='electrique'><span>Électrique (+20 %)</span></label></div>" +
+      "<span data-k='etat'></span>" +
+      "<div class='deux'><button type='button' class='sec b-nf2' data-k='cg'>Photo de la carte grise</button><button type='button' class='sec rouge-sec' data-k='retirer'>Retirer</button></div>" +
+      "<input type='file' accept='image/*,application/pdf' data-k='fic' hidden>";
+    var q = function (k) { return b.querySelector("[data-k=" + k + "]"); };
+    q("nom").value = v.nom || ""; q("immat").value = v.immat || ""; q("cv").value = v.cv || ""; q("electrique").checked = vrai(v.electrique);
+    var etat = q("etat");
+    function majEtat(ok, t) { etat.className = ok ? "badge-ok" : "badge-ko"; etat.textContent = t; }
+    if (v.carteId) majEtat(true, "Carte grise ✓"); else majEtat(false, "Carte grise manquante : obligatoire pour les trajets");
+    q("cg").addEventListener("click", function () { q("fic").click(); });
+    q("fic").addEventListener("change", function () {
+      var f = this.files[0], inp = this; if (!f) return; majEtat(true, "Préparation…");
+      lireFichier(f, function (c) { inp.value = ""; if (!c) return majEtat(false, "Fichier illisible : reprenez la photo."); CARTES[b.dataset.id] = c; majEtat(true, "Carte grise prête : touchez « Enregistrer »"); });
+    });
+    var x = q("retirer");
+    x.addEventListener("click", function () {
+      if (!x.dataset.c) { x.dataset.c = "1"; x.classList.add("conf"); x.textContent = "Confirmer"; setTimeout(function () { delete x.dataset.c; x.classList.remove("conf"); x.textContent = "Retirer"; }, 5000); return; }
+      delete CARTES[b.dataset.id]; b.remove(); msg("pf-msg", "Véhicule retiré : touchez « Enregistrer ».", "");
+    });
+    $("pf-vehs").appendChild(b);
+  }
+  $("pf-add").addEventListener("click", function () { ajouterVehicule({}); });
+  function vehiculesSaisis() {
+    return Array.prototype.map.call($("pf-vehs").querySelectorAll(".veh"), function (b) {
+      var q = function (k) { return b.querySelector("[data-k=" + k + "]"); };
+      return {id: b.dataset.id, nom: q("nom").value.trim(), immat: q("immat").value.trim(), cv: q("cv").value, electrique: q("electrique").checked};
+    }).filter(function (v) { return v.nom || v.cv || CARTES[v.id]; });
+  }
+  $("go-ndf").addEventListener("click", function () { $("n-ok").hidden = true; msg("n-msg", ""); });
+  $("go-carte").addEventListener("click", function () { $("cb-ok").hidden = true; msg("cb-msg", ""); });
+
+  /* =====================================================================
      PROFIL
      ===================================================================== */
   function preparerProfil() {
@@ -481,12 +986,19 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
     $("pf-nom").textContent = ACC.salarie.prenom + " " + ACC.salarie.nom;
     $("pf-soc").textContent = ACC.salarie.societeNom || ACC.salarie.societe;
     $("pf-email").value = ACC.salarie.email || ""; msg("pf-msg", "");
+    preparerVehicules();
   }
   $("pf-ok").addEventListener("click", function () {
     var m = $("pf-email").value.trim();
     if (m && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(m)) return msg("pf-msg", "Adresse e-mail non valable.", "err");
-    if (SIMULATION) return msg("pf-msg", "MODE TEST : adresse vérifiée, mais pas enregistrée.", "ok");
+    var ndf = ACC && ACC.acces && ACC.acces.ndf && N, V = ndf ? vehiculesSaisis() : [];
+    if (V.some(function (v) { return !v.nom || !v.cv; })) return msg("pf-msg", "Indiquez le nom et la puissance (CV) de chaque véhicule.", "err");
+    if (SIMULATION) return msg("pf-msg", "MODE TEST : vérifié, mais pas enregistré.", "ok");
     var b = this; b.disabled = true; msg("pf-msg", "Enregistrement…");
+    if (ndf) return api("profil", {profil: {email: m, vehicules: V}, cartes: CARTES}).then(function (d) {
+      b.disabled = false; d.valideur = N.valideur; N = d; ecrire(K("ndf"), JSON.stringify(N));
+      ACC.salarie.email = d.salarie.email; ecrire(K("acc"), JSON.stringify(ACC)); preparerVehicules(); msg("pf-msg", "✓ Enregistré.", "ok");
+    }, function (e) { b.disabled = false; msg("pf-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
     api("email", {email: m}).then(function (r) {
       b.disabled = false; ACC.salarie.email = r.email; ecrire(K("acc"), JSON.stringify(ACC)); msg("pf-msg", "✓ Enregistré.", "ok");
     }, function (e) { b.disabled = false; msg("pf-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
@@ -744,7 +1256,7 @@ window.APP_VERSION = "3.2";   // doit être égal au numéro « ?v= » de index.
   });
   function demarrer() {
     majReseau(); $("modeTest").hidden = !SIMULATION;
-    $("version").textContent = "Mon espace GBH · " + VERSION + (SIMULATION ? " · MODE TEST" : "") + (INSTALLEE ? " · appli installée" : "");
+    $("version").textContent = "Mon espace GBH · V" + window.APP_VERSION + (SIMULATION ? " · MODE TEST" : "") + (INSTALLEE ? " · appli installée" : "");
     if (!API) { montrer("accueil"); $("qui").textContent = "Adresse du serveur absente (config.js)."; return; }
     if (!CLE) { montrer("ecran-cle"); return; }
     try { history.replaceState({e: "accueil"}, ""); } catch (e) {}

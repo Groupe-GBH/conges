@@ -1,9 +1,9 @@
 /* Service worker de « Mon espace GBH » : garde les fichiers de l'appli sur le téléphone
    pour une ouverture immédiate, même sans réseau. Les appels au serveur (Apps Script) ne passent jamais par ce cache.
    À chaque mise à jour : changer VERSION ici ET le numéro « ?v= » dans index.html (et APP_VERSION dans app.js).
-   V3.2 : app.js et config.js sont demandés avec leur numéro de version (?v=3.2) et toujours redemandés à GitHub
+   V3.2 : app.js et config.js sont demandés avec leur numéro de version (?v=…) et toujours redemandés à GitHub
    (cache: 'reload' / 'no-cache') : un ancien app.js ne peut plus être servi avec un index.html récent. */
-var VERSION = 'espace-V3.2', V = '3.2';
+var VERSION = 'espace-V3.3', V = '3.3';
 var FICHIERS = ['./index.html', './app.js?v=' + V, './config.js?v=' + V, './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
