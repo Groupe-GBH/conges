@@ -163,7 +163,7 @@
   /* =====================================================================
      MES HEURES
      ===================================================================== */
-  var HC = null, HS = null, SEM_LUNDI = "", EDIT = null, BROUILLON = {};   // HC : semaine en cours (accueil, oublis) ; HS : semaine affichée
+  var HC = null, HS = null, SEM_LUNDI = "", EDIT = null;   // HC : semaine en cours (accueil, oublis) ; HS : semaine affichée
   function lundiVoulu() { return SEM_LUNDI || lundiDe(ajd()); }
   function jourDe(d, X) { X = X || HS; return X && (X.jours || []).filter(function (x) { return x.date === d; })[0]; }
   /** Réponse du serveur des heures : semaine en cours gardée sur le téléphone ; la liste des oublis vaut pour toutes. */
@@ -209,19 +209,12 @@
     return s;
   }
   function afficherHeures() {
-    var P = $("h-jour"), S = $("h-sem"); P.innerHTML = ""; S.innerHTML = "";
-    if (!HS) { P.appendChild(el("p", "note", ACC && ACC.heures ? "Chargement de vos heures…" : "« Mes heures » n'est pas ouvert pour votre profil : contactez Alexandre.")); return; }
+    var P = $("h-jour"), S = $("h-sem"); P.innerHTML = ""; S.innerHTML = ""; P.hidden = true;
+    var info = function (t) { P.appendChild(el("div", "etat-j gris", t)); P.hidden = false; };
+    if (!HS) { info(ACC && ACC.heures ? "Chargement de vos heures…" : "« Mes heures » n'est pas ouvert pour votre profil : contactez Alexandre."); return; }
     var auj = HS.aujourdhui || ajd(), courante = HS.lundi === lundiDe(auj);
-    // ----- carte du jour : aujourd'hui (semaine en cours) ou le 1er jour à confirmer de la semaine affichée
-    var J = courante ? jourDe(auj) : null;
-    if (!courante) J = (HS.jours || []).filter(function (j) { return etat(j).k === "todo"; })[0] || null;
-    if (HS.forfait) P.appendChild(el("div", "etat-j gris", "Vous êtes au forfait jours : rien à déclarer ici."));
-    else if (!J) {
-      var w = dUTC(auj).getUTCDay();
-      P.appendChild(el("span", "lib", courante ? "Aujourd'hui · " + nomJour(auj) + " " + fr(auj) : "Semaine du " + fr(HS.lundi)));
-      P.appendChild(el("div", "etat-j gris", courante && (w === 0 || w === 6) ? "Week-end : rien à déclarer." : "Rien à confirmer sur cette semaine."));
-    } else carteJour(P, J, J.date === auj);
-    // ----- semaine
+    if (HS.forfait) info("Vous êtes au forfait jours : rien à déclarer ici.");
+    // ----- semaine : une case à cocher par jour (cocher = confirmer ; toucher le jour = corriger)
     var tete = el("div", "sem-t"), tot = 0;
     var nav = el("span", "nav"), bp = el("button", "", "‹"), bs = el("button", "", "›");
     bp.type = bs.type = "button"; bp.setAttribute("aria-label", "Semaine précédente"); bs.setAttribute("aria-label", "Semaine suivante");
@@ -232,59 +225,44 @@
     var tt = el("span", "", hTxt(tot)); tt.style.color = "var(--h)";
     tete.appendChild(nav); tete.appendChild(tt); S.appendChild(tete);
     if (HS.bloquee) { var bq = el("div", "etat-j gris", "Semaine validée par le bureau : plus de modification possible (prévenez le bureau s'il faut corriger)."); bq.style.margin = "0 0 6px"; S.appendChild(bq); }
-    (HS.jours || []).forEach(function (j) {
-      var e = etat(j), b = el("button", "jl"); b.type = "button";
-      b.appendChild(el("span", "", cap(nomJour(j.date)).slice(0, 3) + " " + frCourt(j.date)));
-      var d = el("span", "d");
-      if (e.k === "abs") d.appendChild(el("span", "abs", e.t));
-      else if (e.k === "futur") { b.classList.add("futur"); d.textContent = hTxt(num(j.habituel)) + " prévues"; }
-      else if (e.k === "file") { d.appendChild(document.createTextNode(hTxt(num(j.h)) + " ")); d.appendChild(el("span", "att", "· attend le réseau")); }
-      else if (e.k === "ok") {
-        var n = chantiersDe(j).length;
-        d.appendChild(document.createTextNode(hTxt(num(j.h)) + (n ? " · " + n + " chantier" + (n > 1 ? "s" : "") : "") + (j.code ? " · " + j.code : "") + (j.mot ? " · ✉" : "") + " "));
-        d.appendChild(el("span", "v", "✓"));
-      } else if (j.date === auj) d.textContent = "aujourd'hui";
-      else { b.classList.add("rouge"); d.textContent = "à confirmer"; }
-      if (j.date === auj) b.classList.add("ajd");
-      b.appendChild(d);
-      if (modifiable(j)) b.addEventListener("click", function () { ouvrirJour(j.date); }); else b.disabled = true;
-      S.appendChild(b);
-    });
+    (HS.jours || []).forEach(function (j) { S.appendChild(ligneJour(j, auj)); });
+  }
+  var COCHE_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+  /** Chantiers proposés pour un jour pas encore confirmé : ceux déjà notés, sinon ceux du dernier jour confirmé. */
+  function chantiersProposes(j) { return etat(j).k === "todo" && !chantiersDe(j).length ? lireJson(K("derniersCh"), []).slice(0, 6) : chantiersDe(j); }
+  function ligneJour(j, auj) {
+    var e = etat(j), mod = modifiable(j), row = el("div", "jl"), c = el("button", "coche"), t = el("button", "jl-t");
+    c.type = t.type = "button";
+    var nom = cap(nomJour(j.date)) + " " + frCourt(j.date), g = el("span", "j"), d = el("span", "d");
+    g.appendChild(el("b", "", nom.slice(0, 3) + " " + frCourt(j.date)));
+    var sous = "", ch = chantiersProposes(j);
+    if (e.k === "abs") { c.classList.add("vide"); c.disabled = true; c.tabIndex = -1; d.appendChild(el("span", "abs", e.t)); }
+    else if (e.k === "futur") { row.classList.add("futur"); c.disabled = true; sous = hTxt(num(j.habituel)) + " prévues"; }
+    else {
+      sous = hTxt(e.k === "todo" ? propose(j) : num(j.h)) + (ch.length ? " · " + ch.join(", ") : "") + (j.code && j.demi ? " · ½ " + j.code : "") + (j.mot ? " · ✉" : "");
+      if (e.k === "ok") { c.classList.add("on"); c.innerHTML = COCHE_SVG; c.setAttribute("aria-label", nom + " confirmé : modifier"); }
+      else if (e.k === "file") { c.classList.add("att"); c.innerHTML = COCHE_SVG; c.setAttribute("aria-label", nom + " en attente de réseau : modifier"); d.appendChild(el("span", "att", "attend le réseau")); }
+      else { c.setAttribute("aria-label", "Confirmer " + nom + " : " + hTxt(propose(j))); if (j.date !== auj) { row.classList.add("rouge"); d.textContent = "à confirmer"; } else d.textContent = "aujourd'hui"; }
+    }
+    if (sous) g.appendChild(el("small", "", sous));
+    if (j.date === auj) row.classList.add("ajd");
+    t.appendChild(g); t.appendChild(d);
+    if (mod) t.appendChild(el("span", "chev", "›"));
+    if (!mod) { t.disabled = true; if (!c.classList.contains("vide")) c.disabled = true; }
+    else {
+      t.addEventListener("click", function () { ouvrirJour(j.date); });
+      c.addEventListener("click", function () {
+        if (e.k !== "todo") return ouvrirJour(j.date);   // déjà confirmé : on ouvre pour modifier
+        envoyerJour({date: j.date, h: propose(j), ch: ch.slice(), p: HS.options && HS.options.panier ? j.p !== false : false, tk: !!j.tk, mot: j.mot || ""}, c);
+      });
+    }
+    row.appendChild(c); row.appendChild(t);
+    return row;
   }
   function changerSemaine(l) { SEM_LUNDI = l || ""; $("h-ok").hidden = true; HS = l ? null : HC; afficherHeures(); chargerHeures(SEM_LUNDI); }
   $("h-oubli").addEventListener("click", function () { var L = joursAConfirmer(); if (!L.length) return; var l = lundiDe(L[0]); if (HS && HS.lundi === l) ouvrirJour(L[0]); else changerSemaine(l === lundiDe((HS && HS.aujourdhui) || ajd()) ? "" : l); });
   $("acc-oubli").addEventListener("click", function () { aller("heures"); var L = joursAConfirmer(); if (L.length && HS && HS.lundi !== lundiDe(L[0])) changerSemaine(lundiDe(L[0])); });
 
-  /** Carte « Aujourd'hui » : heures proposées, chantiers, panier/ticket, Corriger / Confirmer. */
-  function carteJour(P, J, estAuj) {
-    var e = etat(J), h = propose(J);
-    P.appendChild(el("span", "lib", (estAuj ? "Aujourd'hui · " : "À confirmer · ") + nomJour(J.date) + " " + fr(J.date)));
-    if (e.k === "abs") { P.appendChild(el("div", "etat-j abs", e.t + " : rien à confirmer.")); return; }
-    var l = el("div", "jour-h"); l.appendChild(el("span", "grand", hTxt(h)));
-    l.appendChild(el("span", "", hmTxt(h) + (e.k === "ok" ? " · confirmé ✓" : e.k === "file" ? " · attend le réseau" : num(J.habituel) === h ? " · horaire habituel" : "")));
-    P.appendChild(l);
-    if (J.code && J.demi) P.appendChild(el("div", "etat-j abs", "Demi-journée : " + J.code));
-    var B = BROUILLON[J.date];   // ce qui a été touché sur la carte reste en place quand les données se rafraîchissent
-    if (!B) B = BROUILLON[J.date] = {L: e.k === "todo" && !chantiersDe(J).length ? lireJson(K("derniersCh"), []).slice(0, 6) : chantiersDe(J),
-                                    p: e.k === "todo" ? J.p !== false : !!J.p, tk: !!J.tk};
-    var zone = el("div", "champ"); zone.appendChild(el("span", "", "Chantier(s) du jour"));
-    var pu = el("div", "puces"); zone.appendChild(pu);
-    var aj = el("div", "ajout-zone"); zone.appendChild(aj);
-    P.appendChild(zone);
-    var etatCh = B;
-    function redessiner() { dessinerChips(pu, etatCh.L, redessiner); dessinerAjout(aj, etatCh.L, redessiner, true); }
-    redessiner();
-    var cp = null, ct = null;
-    if (HS.options && HS.options.panier) { var lp = el("label", "case"); cp = el("input"); cp.type = "checkbox"; cp.checked = B.p; cp.addEventListener("change", function () { B.p = cp.checked; }); lp.appendChild(cp); lp.appendChild(el("span", "", "Panier repas")); P.appendChild(lp); }
-    if (HS.options && HS.options.tickets) { var lt = el("label", "case"); ct = el("input"); ct.type = "checkbox"; ct.checked = B.tk; ct.addEventListener("change", function () { B.tk = ct.checked; }); lt.appendChild(ct); lt.appendChild(el("span", "", "Ticket restaurant")); P.appendChild(lt); }
-    var dd = el("div", "deux"), bc = el("button", "b-h2", "Corriger"), bo = el("button", "b-h", e.k === "ok" ? "Reconfirmer" : "Confirmer " + hTxt(h));
-    bc.type = bo.type = "button";
-    bc.addEventListener("click", function () { ouvrirJour(J.date, {ch: etatCh.L, p: cp ? cp.checked : undefined, tk: ct ? ct.checked : undefined}); });
-    bo.addEventListener("click", function () {
-      envoyerJour({date: J.date, h: h, ch: etatCh.L.slice(), p: cp ? cp.checked : false, tk: ct ? ct.checked : false, mot: J.mot || ""}, bo);
-    });
-    dd.appendChild(bc); dd.appendChild(bo); P.appendChild(dd);
-  }
   /* ----- chantiers : pastilles + ajout tapé à la main (l'appli retient les derniers) ----- */
   function dessinerChips(pu, L, apres) {
     pu.innerHTML = "";
@@ -330,7 +308,7 @@
   function ouvrirJour(date, pre) {
     var J = jourDe(date); if (!J || !modifiable(J)) return;
     pre = pre || {};
-    EDIT = {date: date, h: propose(J), hab: num(J.habituel), ch: (pre.ch || (etat(J).k === "todo" && !chantiersDe(J).length ? lireJson(K("derniersCh"), []).slice(0, 6) : chantiersDe(J))).slice(),
+    EDIT = {date: date, h: propose(J), hab: num(J.habituel), ch: (pre.ch || chantiersProposes(J)).slice(),
             p: pre.p !== undefined ? pre.p : (etat(J).k === "todo" ? J.p !== false : !!J.p), tk: pre.tk !== undefined ? pre.tk : !!J.tk, mot: J.mot || ""};
     $("j-titre").textContent = "Corriger " + nomJour(date) + " " + frCourt(date);
     $("j-hab").textContent = "Par quart d'heure · habituel : " + hTxt(EDIT.hab);
@@ -367,14 +345,14 @@
     bouton.disabled = true; msg(cible, "Enregistrement…");
     apiH("confirmer", d).then(function (s) {
       bouton.disabled = false; msg(cible, "");
-      retenirChantiers(d.ch); delete BROUILLON[d.date];
+      retenirChantiers(d.ch);
       SEM_LUNDI = s.lundi === lundiDe(s.aujourdhui || ajd()) ? "" : s.lundi; recevoir(s);
       fini((s.simulation ? "✓ TEST réussi : " : "✓ ") + cap(nomJour(d.date)) + " " + frCourt(d.date) + " : " + hTxt(d.h) + (s.simulation ? " vérifié par le serveur, mais rien n'a été enregistré." : " enregistré."), depuisEdit);
     }, function (e) {
       bouton.disabled = false;
       if (e.reseau) {
         var F = file().filter(function (x) { return !(x.svc === "h" && x.d.date === d.date); }); F.push({svc: "h", d: d, le: new Date().toISOString()}); ecrireFile(F);
-        retenirChantiers(d.ch); delete BROUILLON[d.date]; if (HS) HS = appliquerFile(HS); if (HC && HC !== HS) HC = appliquerFile(HC); msg(cible, "");
+        retenirChantiers(d.ch); if (HS) HS = appliquerFile(HS); if (HC && HC !== HS) HC = appliquerFile(HC); msg(cible, "");
         fini("📵 Pas de réseau : " + nomJour(d.date) + " " + frCourt(d.date) + " (" + hTxt(d.h) + ") est gardé sur le téléphone et partira tout seul au retour du réseau.", depuisEdit);
       } else msg(cible, e.message || "Enregistrement impossible : réessayez.", "err");
     });

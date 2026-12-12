@@ -1,7 +1,7 @@
 /* Service worker de « Mon espace GBH » : garde les fichiers de l'appli sur le téléphone
    pour une ouverture immédiate, même sans réseau. Les appels au serveur (Apps Script) ne passent jamais par ce cache.
    Changer VERSION à chaque mise à jour des fichiers. */
-var VERSION = 'espace-V3';
+var VERSION = 'espace-V3.1';
 var FICHIERS = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(FICHIERS); }).then(function () { return self.skipWaiting(); }));

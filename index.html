@@ -77,10 +77,17 @@
   .sem-t{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px;font-weight:700;padding-bottom:6px;}
   .sem-t .nav{display:flex;align-items:center;gap:4px;}
   .sem-t .nav button{width:38px;height:38px;min-height:0;padding:0;background:#fff;color:var(--encre);border:1px solid var(--trait);}
-  .jl{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:42px;font-size:15px;border:0;border-top:1px solid var(--fin);background:transparent;color:var(--encre);padding:0 4px;width:100%;text-align:left;font-weight:400;border-radius:0;}
-  .jl:disabled{opacity:1;cursor:default;} .jl .d{text-align:right;}
-  .jl.ajd{background:var(--h-c);} .jl.rouge{color:var(--err);} .jl.rouge .d{font-weight:600;} .jl.futur{color:#6b7570;} .jl .abs{color:var(--nf);font-weight:600;}
-  .jl .v{color:var(--ok);font-weight:700;} .jl .att{color:#3b4a8a;font-weight:600;font-size:13px;}
+  .jl{display:flex;align-items:center;gap:8px;border-top:1px solid var(--fin);min-height:58px;padding:0 2px;}
+  .jl.ajd{background:var(--h-c);} .jl.rouge .j b,.jl.rouge .d{color:var(--err);} .jl.rouge .d{font-weight:600;} .jl.futur{color:#6b7570;}
+  .coche{width:44px;height:44px;min-height:0;flex:none;padding:0;border-radius:10px;border:2px solid var(--trait2);background:#fff;color:#fff;display:flex;align-items:center;justify-content:center;}
+  .coche.on{background:var(--ok);border-color:var(--ok);} .coche.att{background:#3b4a8a;border-color:#3b4a8a;}
+  .jl:not(.futur) .coche:not(.on):not(.att):not(:disabled){border-color:var(--h);}
+  .coche:disabled{opacity:.35;} .coche.vide{visibility:hidden;}
+  .jl-t{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;border:0;border-radius:0;color:inherit;padding:6px 2px;text-align:left;font-weight:400;min-height:54px;}
+  .jl-t:disabled{opacity:1;cursor:default;}
+  .jl-t .j{display:flex;flex-direction:column;min-width:0;} .jl-t .j b{font-weight:600;font-size:15px;} .jl-t .j small{font-size:13px;color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .jl-t .d{text-align:right;font-size:14px;flex:none;} .jl-t .abs{color:var(--nf);font-weight:600;} .jl-t .att{color:#3b4a8a;font-weight:600;font-size:13px;}
+  .jl-t .chev{color:var(--gris);font-size:20px;flex:none;}
   .compteur{display:flex;align-items:center;justify-content:space-between;gap:10px;}
   .compteur button{width:64px;height:64px;border-radius:14px;font-size:30px;font-weight:700;padding:0;}
   .compteur .c{display:flex;flex-direction:column;align-items:center;gap:2px;} .compteur .c span:last-child{font-size:15px;color:var(--gris);}
@@ -197,7 +204,7 @@
     <div class="ok-envoi" id="h-ok" hidden></div>
     <div class="panneau" id="h-jour"><!-- rempli par app.js --></div>
     <div class="semaine" id="h-sem"></div>
-    <p class="pied" id="h-pied">Touchez un jour pour le confirmer ou le corriger</p>
+    <p class="pied" id="h-pied">Cochez un jour quand il est juste · touchez-le pour le corriger</p>
     <p class="note err" id="h-msg"></p>
   </section>
 
