@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.4";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.5";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -401,8 +401,8 @@ window.APP_VERSION = "3.4";   // doit être égal au numéro « ?v= » de index.
     $("j-racc").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.v) === EDIT.h); });
     var a = (HS && HS.alerte) || 11; $("j-11").hidden = EDIT.h <= a; $("j-11").textContent = "Plus de " + a + " h : le bureau sera prévenu.";
   }
-  $("j-moins").addEventListener("click", function () { EDIT.h = Math.max(0, EDIT.h - 0.25); majCompteur(); });
-  $("j-plus").addEventListener("click", function () { EDIT.h = Math.min(16, EDIT.h + 0.25); majCompteur(); });
+  $("j-moins").addEventListener("click", function () { EDIT.h = Math.max(0, (Math.ceil(EDIT.h * 4 - 1e-9) - 1) / 4); majCompteur(); });   // V3.5 : quart d'heure précédent (7,6 → 7,5)
+  $("j-plus").addEventListener("click", function () { EDIT.h = Math.min(16, (Math.floor(EDIT.h * 4 + 1e-9) + 1) / 4); majCompteur(); });   // V3.5 : quart d'heure suivant (7,6 → 7,75)
   $("j-ok").addEventListener("click", function () {
     var i = $("j-ajout").querySelector("input"); if (i && i.value.trim()) { var v = i.value.replace(/\s+/g, " ").trim(); if (!EDIT.ch.some(function (x) { return x.toLowerCase() === v.toLowerCase(); })) EDIT.ch.push(v); }
     envoyerJour({date: EDIT.date, h: EDIT.h, ch: EDIT.ch.slice(0, 6), p: $("j-p").checked, tk: $("j-tk").checked, mot: $("j-mot").value.trim()}, this, true);

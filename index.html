@@ -471,12 +471,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.4"></script>
-<script src="app.js?v=3.4"></script>
+<script src="config.js?v=3.5"></script>
+<script src="app.js?v=3.5"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.4';
+  var V = '3.5';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
