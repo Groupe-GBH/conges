@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.5";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1285,7 +1285,66 @@ window.APP_VERSION = "3.5";   // doit être égal au numéro « ?v= » de index.
       } else msg("cj-msg", err.message || "Envoi impossible : réessayez.", "err");
     });
   });
+  /* V3.6 — congés restants (ACC.droits : solde de la caisse ou de la paie − congés validés que la caisse ne connaît pas encore) */
+  function afficherDroits() {
+    var B = $("cj-droits"), D = ACC && ACC.droits;
+    if (!B) return;
+    B.innerHTML = "";
+    if (!D) { B.hidden = true; return; }
+    B.hidden = false;
+    var ouv = D.unite === "ouvrables", J = function (n) { return nb(Math.round(n * 100) / 100) + " j"; };
+    var info = el("p", "dr-info", (D.source === "CIBTP" ? "Situation CIBTP au " : "Solde de la paie au ") + fr(D.situation) + "." +
+      (D.source === "CIBTP" && D.campagne ? " Les droits de la campagne " + (D.campagne + 1) + " arriveront en mai " + (D.campagne + 1) + ", le fractionnement en novembre." : ""));
+    if (D.source === "CIBTP" && !D.acquis && !D.soldeCaisse && !(D.appli || []).length) {
+      var v = el("div", "panneau dr-vide"); v.appendChild(el("div", "g", "🌱")); v.appendChild(el("b", null, "Droits en cours d'acquisition"));
+      v.appendChild(el("p", null, "Tu cumules tes congés depuis ton arrivée. Ils seront utilisables à partir de mai " + ((D.campagne || 0) + 1) + " et apparaîtront ici."));
+      B.appendChild(v); B.appendChild(info); return;
+    }
+    var c1 = el("div", "panneau"), hero = el("div", "dr-hero"), an = el("div", "dr-anneau" + (D.restant < 0 ? " neg" : "")), base = D.acquis || D.soldeCaisse || 1;
+    an.style.setProperty("--p", Math.max(0, Math.min(100, Math.round(100 * D.restant / base))));
+    var ai = el("div"), sp = el("span"); sp.appendChild(el("b", null, nb(D.restant))); sp.appendChild(el("small", null, Math.abs(D.restant) > 1 ? "jours" : "jour")); ai.appendChild(sp); an.appendChild(ai);
+    var tx = el("div"); tx.appendChild(el("h2", null, "Congés restants"));
+    tx.appendChild(el("p", null, "jours " + (ouv ? "ouvrables" : "ouvrés") + (D.fin ? ", à prendre avant le " + fr(D.fin) : ", selon la paie")));
+    hero.appendChild(an); hero.appendChild(tx); c1.appendChild(hero);
+    var ks = Object.keys(D.detail || {});
+    if (ks.length > 1) { var ch = el("div", "dr-chips"); ks.forEach(function (k) { ch.appendChild(el("span", "dr-chip", k + " " + nb(D.detail[k]))); }); c1.appendChild(ch); }
+    if (D.restant < 0) c1.appendChild(el("p", "note err", "Plus de congés que de droits : parles-en à ton responsable."));
+    B.appendChild(c1);
+    var att = ((ACC && ACC.conges) || []).filter(function (x) { return x.statut === "En attente" && String(x.motif).indexOf("Congés payés") === 0; });
+    if (att.length) {
+      var a1 = el("div", "dr-att"); a1.appendChild(el("span", "dr-hach"));
+      a1.appendChild(el("span", null, (att.length > 1 ? att.length + " demandes en attente : " : "Demande en attente : ") + att.map(function (x) { return String(x.periodes).replace(/ ; /g, " · "); }).join(" · ") + ". Pas encore déduite" + (att.length > 1 ? "s" : "") + "."));
+      B.appendChild(a1);
+    }
+    var c2 = el("div", "panneau"); c2.appendChild(el("h2", null, "D'où vient ce chiffre"));
+    var lg = function (t, s, v, cl, scl) { var l = el("div", "dr-l" + (cl ? " " + cl : "")), g = el("span", null, t); if (s) g.appendChild(el("small", scl || null, s)); l.appendChild(g); l.appendChild(el("b", null, v)); c2.appendChild(l); };
+    var nbApp = (D.appli || []).reduce(function (n, p) { return n + p.jours; }, 0);
+    var per = function (p) { return p.au && p.au !== p.du ? "du " + fr(p.du) + " au " + fr(p.au) : "le " + fr(p.du); };
+    if (D.source === "CIBTP" && D.acquis != null) {
+      lg("Droits acquis", (D.detailAcquis || []).map(function (x) { return nb(x[1]) + " " + x[0].toLowerCase(); }).join(" · "), J(D.acquis));
+      if (D.acquis - D.soldeCaisse) lg("Déjà comptés par la caisse", (D.historique || []).length + " période" + ((D.historique || []).length > 1 ? "s" : "") + ", voir l'historique", "− " + J(D.acquis - D.soldeCaisse));
+    } else lg(D.source === "CIBTP" ? "Solde de la caisse" : "Solde de la paie", "au " + fr(D.situation), J(D.soldeCaisse));
+    if (nbApp) lg("Validés dans l'appli, pas encore comptés", D.appli.map(per).join(" · "), "− " + J(nbApp));
+    lg("Restant estimé", "", J(D.restant), "tot");
+    B.appendChild(c2);
+    var H = (D.historique || []).slice().sort(function (x, y) { return (y.du || "") < (x.du || "") ? -1 : 1; });
+    if (H.length || nbApp) {
+      var c3 = el("div", "panneau"); c3.appendChild(el("h2", null, D.source === "CIBTP" ? "Historique de la campagne" : "Congés déduits"));
+      var l3 = function (t, s, v, scl) { var l = el("div", "dr-l"), g = el("span", null, t); g.appendChild(el("small", scl || null, s)); l.appendChild(g); l.appendChild(el("b", null, v)); c3.appendChild(l); };
+      (D.appli || []).forEach(function (p) { l3(per(p).replace(/^./, function (c) { return c.toUpperCase(); }), "validé dans l'appli · pas encore transmis " + (D.source === "CIBTP" ? "à la caisse" : "à la paie"), J(p.jours), "app"); });
+      H.forEach(function (h) {
+        if (!h.du) { l3("Congés pris chez un autre employeur", "repris par la caisse", J(h.jours)); return; }
+        l3(per(h).replace(/^./, function (c) { return c.toUpperCase(); }), (h.etat ? h.etat.charAt(0).toLowerCase() + h.etat.slice(1) : "") + (h.du > ajd() ? " · à venir" : ""), J(h.jours));
+      });
+      B.appendChild(c3);
+    }
+    B.appendChild(info);
+    var bt = el("button", null, "Nouvelle demande de congés"); bt.type = "button";
+    bt.addEventListener("click", function () { var f = $("cj-form"); if (f && f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); });
+    B.appendChild(bt);
+  }
   function afficherListe() {
+    afficherDroits();
     var L = $("cj-liste"); L.innerHTML = "";
     var F = file().filter(function (x) { return x.svc === "ndf" && x.a === "envoyerConges"; });
     F.forEach(function (x) {

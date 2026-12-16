@@ -158,6 +158,22 @@
   /* ----- Congés (repris de l'appli test) ----- */
   .bandeau-cj{background:var(--cj);color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;}
   .bandeau-cj small{font-weight:400;opacity:.92;font-size:13px;text-align:right;}
+  /* V3.6 — congés restants */
+  .dr-hero{display:flex;gap:16px;align-items:center;}
+  .dr-anneau{width:96px;height:96px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(var(--cj) calc(var(--p) * 1%),#dfe7e5 0);}
+  .dr-anneau>div{width:74px;height:74px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center;line-height:1;}
+  .dr-anneau b{font-size:28px;color:var(--cj);} .dr-anneau small{display:block;font-size:11px;color:var(--gris);margin-top:3px;}
+  .dr-anneau.neg b{color:var(--err);}
+  .dr-hero h2{margin:0 0 4px;font-size:18px;} .dr-hero p{margin:0;font-size:13.5px;color:var(--gris);line-height:1.35;}
+  .dr-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .dr-chip{background:var(--cj-c);color:var(--cj);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:700;}
+  .dr-att{display:flex;gap:10px;align-items:center;background:var(--al-c);color:var(--al);border-radius:14px;padding:10px 12px;font-size:13.5px;font-weight:600;}
+  .dr-hach{width:26px;height:26px;border-radius:8px;flex:none;background:repeating-linear-gradient(135deg,#e7c58f 0 5px,#f8eddc 5px 10px);border:1.5px dashed #c79a4e;}
+  .dr-l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--fin);font-size:14.5px;}
+  .dr-l:first-of-type{border-top:0;} .dr-l b{white-space:nowrap;} .dr-l small{display:block;color:var(--gris);font-size:12px;}
+  .dr-l small.app{color:var(--al);} .dr-l.tot{color:var(--cj);font-size:16px;}
+  .dr-vide{text-align:center;padding:8px 4px;} .dr-vide .g{font-size:36px;} .dr-vide p{margin:4px 0 0;color:var(--gris);font-size:14px;}
+  .dr-info{font-size:12.5px;color:var(--gris);line-height:1.4;margin:0 2px;}
   .per{border:1px dashed var(--trait2);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--carte2);}
   .per .tete{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--gris);}
   .puce{background:#fff;color:var(--encre);border:1px solid var(--trait2);border-radius:999px;padding:8px 13px;font-size:14.5px;min-height:40px;}
@@ -325,8 +341,9 @@
 
   <!-- ================= CONGÉS ================= -->
   <section class="ecran" id="conges" hidden>
-    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Demande de congés</h1></div>
-    <div class="bandeau-cj"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Mes congés</h1></div>
+    <div id="cj-droits" style="display:flex;flex-direction:column;gap:12px" hidden></div>
+    <div class="bandeau-cj" id="cj-form"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
     <div class="ok-envoi" id="cj-ok" hidden></div>
     <div class="panneau">
       <h2>Période(s)</h2>
@@ -471,12 +488,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.5"></script>
-<script src="app.js?v=3.5"></script>
+<script src="config.js?v=3.6"></script>
+<script src="app.js?v=3.6"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.5';
+  var V = '3.6';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
