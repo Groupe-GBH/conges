@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -141,6 +141,32 @@ window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.
     if (!a.heures && !a.conges && !a.ndf && !a.carte && !a.arret) msg("acc-msg", "Aucun accès pour le moment : contactez Alexandre.", "err");
     majOubli();
     montrerInstall();
+    decorerTitres();
+  }
+  /* V3.7 — bandeau de chaque écran : sous-titre + grande icône de la tuile d'accueil en transparence */
+  var PERSO_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>';
+  function decorerTitres() {
+    var s = ACC && ACC.salarie; if (!s) return;
+    var soc = s.societeNom || s.societe, cja = ($("cj-a") && $("cj-a").textContent) || "";
+    var SOUS = {heures: s.prenom + " · " + soc, jour: s.prenom + " · " + soc, conges: cja ? cap(cja) : "",
+                arret: ACC.arret && ACC.arret.destinataires && ACC.arret.destinataires.length ? "Envoyé à " + ACC.arret.destinataires.join(", ") : "",
+                trajet: "Véhicule personnel", frais: "Avec justificatif", profil: soc};
+    var ICO = {heures: "go-heures", jour: "go-heures", conges: "go-conges", arret: "go-arret", "arret-ok": "go-arret", ndf: "go-ndf", trajet: "go-ndf", frais: "go-ndf", carte: "go-carte", profil: ""};
+    Object.keys(ICO).forEach(function (id) {
+      var t = document.querySelector("#" + id + " > .titre"); if (!t) return;
+      var h1 = t.querySelector("h1"); if (!h1) return;
+      var box = h1.parentElement;
+      if (box === t) { box = el("div"); t.insertBefore(box, h1); box.appendChild(h1); }
+      if (SOUS[id] !== undefined && !box.querySelector(".note")) {
+        var sp = box.querySelector(".sous"); if (!sp) { sp = el("span", "sous"); box.appendChild(sp); }
+        sp.textContent = SOUS[id]; sp.hidden = !SOUS[id];
+      }
+      if (!t.querySelector(".ico")) {
+        var i = el("span", "ico"), src = ICO[id] && document.querySelector("#" + ICO[id] + " svg");
+        if (src) { var c = src.cloneNode(true); c.setAttribute("width", 56); c.setAttribute("height", 56); c.setAttribute("stroke", "#fff"); i.appendChild(c); } else i.innerHTML = PERSO_SVG;
+        t.appendChild(i);
+      }
+    });
   }
   /** Bandeau rouge des journées pas encore confirmées + texte du bouton « Mes heures ». */
   function majOubli() {
@@ -412,25 +438,34 @@ window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.
   function envoyerJour(d, bouton, depuisEdit) {
     d.simulation = SIMULATION;
     var cible = depuisEdit ? "j-msg" : "h-msg";
-    bouton.disabled = true; msg(cible, "Enregistrement…");
+    bouton.disabled = true; msg(cible, depuisEdit ? "Enregistrement…" : "");
+    if (!depuisEdit && bouton.classList.contains("coche")) {   // V3.7 : on voit tout de suite que la coche est prise en compte
+      var row = bouton.parentElement, pl = row && row.querySelector(".pill");
+      bouton.classList.add("envoi"); if (row) row.classList.add("envoi");
+      if (pl) { pl.className = "pill envoi"; pl.textContent = "enregistrement…"; }
+      else if (row && row.querySelector(".d")) row.querySelector(".d").appendChild(el("span", "pill envoi", "enregistrement…"));
+    }
     apiH("confirmer", d).then(function (s) {
       bouton.disabled = false; msg(cible, "");
       retenirChantiers(d.ch);
       SEM_LUNDI = s.lundi === lundiDe(s.aujourdhui || ajd()) ? "" : s.lundi; recevoir(s);
       fini((s.simulation ? "✓ TEST réussi : " : "✓ ") + cap(nomJour(d.date)) + " " + frCourt(d.date) + " : " + hTxt(d.h) + (s.simulation ? " vérifié par le serveur, mais rien n'a été enregistré." : " enregistré."), depuisEdit);
     }, function (e) {
-      bouton.disabled = false;
+      bouton.disabled = false; bouton.classList.remove("envoi"); if (bouton.parentElement) bouton.parentElement.classList.remove("envoi");
       if (e.reseau) {
         var F = file().filter(function (x) { return !(x.svc === "h" && x.d.date === d.date); }); F.push({svc: "h", d: d, le: new Date().toISOString()}); ecrireFile(F);
         retenirChantiers(d.ch); if (HS) HS = appliquerFile(HS); if (HC && HC !== HS) HC = appliquerFile(HC); msg(cible, "");
-        fini("📵 Pas de réseau : " + nomJour(d.date) + " " + frCourt(d.date) + " (" + hTxt(d.h) + ") est gardé sur le téléphone et partira tout seul au retour du réseau.", depuisEdit);
-      } else msg(cible, e.message || "Enregistrement impossible : réessayez.", "err");
+        fini("📵 Pas de réseau : " + nomJour(d.date) + " " + frCourt(d.date) + " (" + hTxt(d.h) + ") est gardé sur le téléphone et partira tout seul au retour du réseau.", depuisEdit, true);
+      } else { afficherHeures(); msg(cible, e.message || "Enregistrement impossible : réessayez.", "err"); }
     });
   }
-  function fini(texte, depuisEdit) {
+  var T_TOAST = 0;
+  function fini(texte, depuisEdit, att) {
     EDIT = null; afficherHeures(); majOubli();
-    $("h-ok").textContent = texte; $("h-ok").hidden = false;
-    if (depuisEdit) history.back(); else window.scrollTo(0, 0);
+    var o = $("h-ok"); o.className = "ok-envoi toast" + (att ? " att" : ""); o.textContent = texte; o.hidden = false;   // V3.7 : message posé en haut de l'écran
+    try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+    clearTimeout(T_TOAST); T_TOAST = setTimeout(function () { o.hidden = true; }, att ? 6000 : 4000);
+    if (depuisEdit) history.back();
   }
 
   /* =====================================================================
@@ -1138,7 +1173,7 @@ window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.
       b.addEventListener("click", function () { MOTIF = x; majMotifs(); majTotal(); if (x === "Autre") $("cj-prec").focus(); });
       M.appendChild(b);
     });
-    vider(); afficherListe();
+    vider(); afficherListe(); decorerTitres();
   }
   function vider() { $("cj-per").innerHTML = ""; ajouterPeriode(); MOTIF = ""; $("cj-prec").value = ""; majMotifs(); effacerSig(); JETON = ""; }
   function majMotifs() {
@@ -1340,7 +1375,7 @@ window.APP_VERSION = "3.6";   // doit être égal au numéro « ?v= » de index.
     }
     B.appendChild(info);
     var bt = el("button", null, "Nouvelle demande de congés"); bt.type = "button";
-    bt.addEventListener("click", function () { var f = $("cj-form"); if (f && f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); });
+    bt.addEventListener("click", function () { var f = $("cj-per") && $("cj-per").closest(".panneau"); if (f && f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); });
     B.appendChild(bt);
   }
   function afficherListe() {
