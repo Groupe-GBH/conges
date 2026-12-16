@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.8";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -341,10 +341,14 @@ window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.
       else if (e.k === "file") { c.classList.add("att"); c.innerHTML = COCHE_SVG; c.setAttribute("aria-label", nom + " en attente de réseau : modifier"); pill("att", "attend le réseau"); }
       else { c.setAttribute("aria-label", "Confirmer " + nom + " : " + hTxt(propose(j))); if (j.date !== auj) pill("todo", "à confirmer"); else { row.classList.add("auj"); pill("auj", "aujourd'hui"); } }
     }
+    if (ENVOI_J[j.date]) {   // V3.8 : journée en cours d'envoi — l'état « enregistrement… » survit aux rafraîchissements de la semaine
+      c.classList.add("envoi"); c.innerHTML = ""; c.disabled = true; row.classList.add("envoi"); d.innerHTML = ""; pill("envoi", "enregistrement…");
+    }
     if (sous) g.appendChild(el("small", "", sous));
     if (j.date === auj) row.classList.add("ajd");
     t.appendChild(g); t.appendChild(d);
     if (!mod) { t.disabled = true; if (!c.classList.contains("vide")) c.disabled = true; }
+    else if (ENVOI_J[j.date]) { t.disabled = true; }
     else {
       t.addEventListener("click", function () { ouvrirJour(j.date); });
       c.addEventListener("click", function () {
@@ -435,8 +439,10 @@ window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.
   });
 
   /** Envoi d'une journée (confirmation ou correction). Sans réseau : gardée sur le téléphone. */
+  var ENVOI_J = {};   // V3.8 : journées cochées dont la réponse du serveur n'est pas encore arrivée
   function envoyerJour(d, bouton, depuisEdit) {
     d.simulation = SIMULATION;
+    if (!depuisEdit) ENVOI_J[d.date] = 1;
     var cible = depuisEdit ? "j-msg" : "h-msg";
     bouton.disabled = true; msg(cible, depuisEdit ? "Enregistrement…" : "");
     if (!depuisEdit && bouton.classList.contains("coche")) {   // V3.7 : on voit tout de suite que la coche est prise en compte
@@ -446,11 +452,13 @@ window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.
       else if (row && row.querySelector(".d")) row.querySelector(".d").appendChild(el("span", "pill envoi", "enregistrement…"));
     }
     apiH("confirmer", d).then(function (s) {
+      delete ENVOI_J[d.date];
       bouton.disabled = false; msg(cible, "");
       retenirChantiers(d.ch);
       SEM_LUNDI = s.lundi === lundiDe(s.aujourdhui || ajd()) ? "" : s.lundi; recevoir(s);
       fini((s.simulation ? "✓ TEST réussi : " : "✓ ") + cap(nomJour(d.date)) + " " + frCourt(d.date) + " : " + hTxt(d.h) + (s.simulation ? " vérifié par le serveur, mais rien n'a été enregistré." : " enregistré."), depuisEdit);
     }, function (e) {
+      delete ENVOI_J[d.date];
       bouton.disabled = false; bouton.classList.remove("envoi"); if (bouton.parentElement) bouton.parentElement.classList.remove("envoi");
       if (e.reseau) {
         var F = file().filter(function (x) { return !(x.svc === "h" && x.d.date === d.date); }); F.push({svc: "h", d: d, le: new Date().toISOString()}); ecrireFile(F);
@@ -1328,14 +1336,15 @@ window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.
     if (!D) { B.hidden = true; return; }
     B.hidden = false;
     var ouv = D.unite === "ouvrables", J = function (n) { return nb(Math.round(n * 100) / 100) + " j"; };
-    var info = el("p", "dr-info", (D.source === "CIBTP" ? "Situation CIBTP au " : "Solde de la paie au ") + fr(D.situation) + "." +
+    var info = el("p", "dr-info", (D.source === "CIBTP" ? "Situation CIBTP au " : "Solde de la paie au ") + fr(D.situation) + (D.source !== "CIBTP" && D.tauxMois ? ", puis + " + nb(D.tauxMois) + " j à la fin de chaque mois" : "") + "." +
       (D.source === "CIBTP" && D.campagne ? " Les droits de la campagne " + (D.campagne + 1) + " arriveront en mai " + (D.campagne + 1) + ", le fractionnement en novembre." : ""));
-    if (D.source === "CIBTP" && !D.acquis && !D.soldeCaisse && !(D.appli || []).length) {
+    if (!D.soldeCaisse && !D.acquisDepuis && !(D.source === "CIBTP" && D.acquis) && !(D.appli || []).length) {
       var v = el("div", "panneau dr-vide"); v.appendChild(el("div", "g", "🌱")); v.appendChild(el("b", null, "Droits en cours d'acquisition"));
-      v.appendChild(el("p", null, "Tu cumules tes congés depuis ton arrivée. Ils seront utilisables à partir de mai " + ((D.campagne || 0) + 1) + " et apparaîtront ici."));
+      v.appendChild(el("p", null, D.source === "CIBTP" ? "Tu cumules tes congés depuis ton arrivée. Ils seront utilisables à partir de mai " + ((D.campagne || 0) + 1) + " et apparaîtront ici."
+        : "Tu cumules " + nb(D.tauxMois || 2.5) + " jours par mois : ils s'ajoutent ici à la fin de chaque mois."));
       B.appendChild(v); B.appendChild(info); return;
     }
-    var c1 = el("div", "panneau"), hero = el("div", "dr-hero"), an = el("div", "dr-anneau" + (D.restant < 0 ? " neg" : "")), base = D.acquis || D.soldeCaisse || 1;
+    var c1 = el("div", "panneau"), hero = el("div", "dr-hero"), an = el("div", "dr-anneau" + (D.restant < 0 ? " neg" : "")), base = D.acquis || ((D.soldeCaisse || 0) + (D.acquisDepuis || 0)) || 1;
     an.style.setProperty("--p", Math.max(0, Math.min(100, Math.round(100 * D.restant / base))));
     var ai = el("div"), sp = el("span"); sp.appendChild(el("b", null, nb(D.restant))); sp.appendChild(el("small", null, Math.abs(D.restant) > 1 ? "jours" : "jour")); ai.appendChild(sp); an.appendChild(ai);
     var tx = el("div"); tx.appendChild(el("h2", null, "Congés restants"));
@@ -1359,6 +1368,7 @@ window.APP_VERSION = "3.7";   // doit être égal au numéro « ?v= » de index.
       lg("Droits acquis", (D.detailAcquis || []).map(function (x) { return nb(x[1]) + " " + x[0].toLowerCase(); }).join(" · "), J(D.acquis));
       if (D.acquis - D.soldeCaisse) lg("Déjà comptés par la caisse", (D.historique || []).length + " période" + ((D.historique || []).length > 1 ? "s" : "") + ", voir l'historique", "− " + J(D.acquis - D.soldeCaisse));
     } else lg(D.source === "CIBTP" ? "Solde de la caisse" : "Solde de la paie", "au " + fr(D.situation), J(D.soldeCaisse));
+    if (D.acquisDepuis) lg("Acquis depuis", nb(D.tauxMois) + " j par mois · " + D.moisAcquis + " mois", "+ " + J(D.acquisDepuis));   // V3.8
     if (nbApp) lg("Validés dans l'appli, pas encore comptés", D.appli.map(per).join(" · "), "− " + J(nbApp));
     lg("Restant estimé", "", J(D.restant), "tot");
     B.appendChild(c2);
