@@ -10,7 +10,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.8";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.9";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1342,7 +1342,7 @@ window.APP_VERSION = "3.8";   // doit être égal au numéro « ?v= » de index.
       var v = el("div", "panneau dr-vide"); v.appendChild(el("div", "g", "🌱")); v.appendChild(el("b", null, "Droits en cours d'acquisition"));
       v.appendChild(el("p", null, D.source === "CIBTP" ? "Tu cumules tes congés depuis ton arrivée. Ils seront utilisables à partir de mai " + ((D.campagne || 0) + 1) + " et apparaîtront ici."
         : "Tu cumules " + nb(D.tauxMois || 2.5) + " jours par mois : ils s'ajoutent ici à la fin de chaque mois."));
-      B.appendChild(v); B.appendChild(info); return;
+      B.appendChild(v); B.appendChild(info); boutonCaisse(B); return;
     }
     var c1 = el("div", "panneau"), hero = el("div", "dr-hero"), an = el("div", "dr-anneau" + (D.restant < 0 ? " neg" : "")), base = D.acquis || ((D.soldeCaisse || 0) + (D.acquisDepuis || 0)) || 1;
     an.style.setProperty("--p", Math.max(0, Math.min(100, Math.round(100 * D.restant / base))));
@@ -1387,6 +1387,13 @@ window.APP_VERSION = "3.8";   // doit être égal au numéro « ?v= » de index.
     var bt = el("button", null, "Nouvelle demande de congés"); bt.type = "button";
     bt.addEventListener("click", function () { var f = $("cj-per") && $("cj-per").closest(".panneau"); if (f && f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); });
     B.appendChild(bt);
+    boutonCaisse(B);
+  }
+  /* V3.9 — espace salarié de la caisse des congés (lien propre à chaque société) */
+  function boutonCaisse(B) {
+    var D = ACC && ACC.droits; if (!D || !D.lienCaisse) return;
+    var a = el("a", "dr-caisse", "Voir mon espace CIBTP"); a.href = D.lienCaisse; a.target = "_blank"; a.rel = "noopener";
+    B.appendChild(a);
   }
   function afficherListe() {
     afficherDroits();

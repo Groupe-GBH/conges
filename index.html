@@ -193,6 +193,7 @@
   .dr-l:first-of-type{border-top:0;} .dr-l b{white-space:nowrap;} .dr-l small{display:block;color:var(--gris);font-size:12px;}
   .dr-l small.app{color:var(--al);} .dr-l.tot{color:var(--cj);font-size:16px;}
   .dr-vide{text-align:center;padding:8px 4px;} .dr-vide .g{font-size:36px;} .dr-vide p{margin:4px 0 0;color:var(--gris);font-size:14px;}
+  .dr-caisse{display:block;text-align:center;border:1.5px solid var(--cj);color:var(--cj);background:#fff;border-radius:12px;padding:11px;font-weight:700;font-size:15px;text-decoration:none;}
   .dr-info{font-size:12.5px;color:var(--gris);line-height:1.4;margin:0 2px;}
   .per{border:1px dashed var(--trait2);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--carte2);}
   .per .tete{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--gris);}
@@ -508,12 +509,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.8"></script>
-<script src="app.js?v=3.8"></script>
+<script src="config.js?v=3.9"></script>
+<script src="app.js?v=3.9"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.8';
+  var V = '3.9';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
