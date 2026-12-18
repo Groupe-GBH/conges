@@ -1,5 +1,7 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.12 du 18/12/2026 : demande d'acompte sur salaire (tuile, écran, liste de mes demandes).
+   V3.11 du 18/12/2026 : congés restants — les jours « sans solde » d'une demande (saisis au classeur) ne sont pas retirés et sont indiqués.
    V3.10 du 18/12/2026 : actualiser la page (ou la tirer vers le bas) garde l'écran où l'on était au lieu de revenir au menu principal.
    - Accueil : boutons selon les cases cochées du salarié (onglet « Salariés » des notes de frais).
    - Mes heures : journée pré-remplie (horaire habituel) à confirmer d'un geste, ou à corriger au quart d'heure ;
@@ -11,7 +13,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -52,7 +54,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
   }
 
   /* ---------- écrans (le bouton « retour » du téléphone revient en arrière) ---------- */
-  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais"], ECRAN = "";
+  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais", "acompte"], ECRAN = "";
   function montrer(id) {
     ECRANS.forEach(function (e) { $(e).hidden = e !== id; });
     ECRAN = id; window.scrollTo(0, 0);
@@ -69,6 +71,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     if (id === "conges") $("cj-ok").hidden = true;
     if (id === "profil") preparerProfil();
     if (id === "carte") preparerCarte();
+    if (id === "acompte") preparerAcompte();   // V3.12
     if (id === "ndf") { afficherNote(); chargerNdf(afficherNote); }
   }
   window.addEventListener("popstate", function (ev) { var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; if ((id === "trajet" || id === "frais") && !N) id = "ndf"; entrer(id); montrer(id); });
@@ -138,7 +141,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     $("qui").insertAdjacentHTML("beforeend", '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>');
     if (ACC.logo) { $("logo").src = ACC.logo; $("logo").hidden = false; }
     $("go-heures").hidden = !a.heures; $("go-conges").hidden = !a.conges; $("go-arret").hidden = !a.arret;
-    $("go-ndf").hidden = !a.ndf; $("go-carte").hidden = !a.carte; $("pf-veh").hidden = !a.ndf;
+    $("go-ndf").hidden = !a.ndf; $("go-carte").hidden = !a.carte; $("go-acompte").hidden = !a.acompte; $("pf-veh").hidden = !a.ndf;
     if (!a.heures && !a.conges && !a.ndf && !a.carte && !a.arret) msg("acc-msg", "Aucun accès pour le moment : contactez Alexandre.", "err");
     majOubli();
     montrerInstall();
@@ -151,8 +154,9 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     var soc = s.societeNom || s.societe, cja = ($("cj-a") && $("cj-a").textContent) || "";
     var SOUS = {heures: s.prenom + " · " + soc, jour: s.prenom + " · " + soc, conges: cja ? cap(cja) : "",
                 arret: ACC.arret && ACC.arret.destinataires && ACC.arret.destinataires.length ? "Envoyé à " + ACC.arret.destinataires.join(", ") : "",
-                trajet: "Véhicule personnel", frais: "Avec justificatif", profil: soc};
-    var ICO = {heures: "go-heures", jour: "go-heures", conges: "go-conges", arret: "go-arret", "arret-ok": "go-arret", ndf: "go-ndf", trajet: "go-ndf", frais: "go-ndf", carte: "go-carte", profil: ""};
+                trajet: "Véhicule personnel", frais: "Avec justificatif", profil: soc,
+                acompte: ACC.acompte ? (ACC.acompte.direct ? "Acceptée tout de suite (responsable)" : ACC.acompte.responsable ? "Envoyée à " + ACC.acompte.responsable : "") : ""};
+    var ICO = {heures: "go-heures", jour: "go-heures", conges: "go-conges", arret: "go-arret", "arret-ok": "go-arret", ndf: "go-ndf", trajet: "go-ndf", frais: "go-ndf", carte: "go-carte", profil: "", acompte: "go-acompte"};
     Object.keys(ICO).forEach(function (id) {
       var t = document.querySelector("#" + id + " > .titre"); if (!t) return;
       var h1 = t.querySelector("h1"); if (!h1) return;
@@ -188,6 +192,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     return api("accueil").then(function (d) {
       ACC = d; ecrire(K("acc"), JSON.stringify(d)); $("maj").hidden = true; msg("acc-msg", "");
       afficherAccueil(); afficherListe(); if (CJ_PRET === false) preparerConges();
+      if (ECRAN === "acompte") afficherAcomptes();   // V3.12
       if (d.heures) { chargerHeures(""); if (SEM_LUNDI) chargerHeures(SEM_LUNDI); }
     }, function (e) {
       if (e.reseau) { if (!ACC) { montrer("accueil"); $("qui").textContent = "Pas de réseau. Réessayez quand le téléphone capte."; } return; }
@@ -1363,21 +1368,22 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     }
     var c2 = el("div", "panneau"); c2.appendChild(el("h2", null, "D'où vient ce chiffre"));
     var lg = function (t, s, v, cl, scl) { var l = el("div", "dr-l" + (cl ? " " + cl : "")), g = el("span", null, t); if (s) g.appendChild(el("small", scl || null, s)); l.appendChild(g); l.appendChild(el("b", null, v)); c2.appendChild(l); };
-    var nbApp = (D.appli || []).reduce(function (n, p) { return n + p.jours; }, 0);
+    var nbApp = (D.appli || []).reduce(function (n, p) { return n + p.jours - (p.sansSolde || 0); }, 0);
+    var ss = function (p) { return p.sansSolde ? " · dont " + J(p.sansSolde) + " sans solde, non décomptés" : ""; };   // V3.11
     var per = function (p) { return p.au && p.au !== p.du ? "du " + fr(p.du) + " au " + fr(p.au) : "le " + fr(p.du); };
     if (D.source === "CIBTP" && D.acquis != null) {
       lg("Droits acquis", (D.detailAcquis || []).map(function (x) { return nb(x[1]) + " " + x[0].toLowerCase(); }).join(" · "), J(D.acquis));
       if (D.acquis - D.soldeCaisse) lg("Déjà comptés par la caisse", (D.historique || []).length + " période" + ((D.historique || []).length > 1 ? "s" : "") + ", voir l'historique", "− " + J(D.acquis - D.soldeCaisse));
     } else lg(D.source === "CIBTP" ? "Solde de la caisse" : "Solde de la paie", "au " + fr(D.situation), J(D.soldeCaisse));
     if (D.acquisDepuis) lg("Acquis depuis", nb(D.tauxMois) + " j par mois · " + D.moisAcquis + " mois", "+ " + J(D.acquisDepuis));   // V3.8
-    if (nbApp) lg("Validés dans l'appli, pas encore comptés", D.appli.map(per).join(" · "), "− " + J(nbApp));
+    if ((D.appli || []).length) lg("Validés dans l'appli, pas encore comptés", D.appli.map(function (p) { return per(p) + ss(p); }).join(" · "), "− " + J(nbApp));
     lg("Restant estimé", "", J(D.restant), "tot");
     B.appendChild(c2);
     var H = (D.historique || []).slice().sort(function (x, y) { return (y.du || "") < (x.du || "") ? -1 : 1; });
     if (H.length || nbApp) {
       var c3 = el("div", "panneau"); c3.appendChild(el("h2", null, D.source === "CIBTP" ? "Historique de la campagne" : "Congés déduits"));
       var l3 = function (t, s, v, scl) { var l = el("div", "dr-l"), g = el("span", null, t); g.appendChild(el("small", scl || null, s)); l.appendChild(g); l.appendChild(el("b", null, v)); c3.appendChild(l); };
-      (D.appli || []).forEach(function (p) { l3(per(p).replace(/^./, function (c) { return c.toUpperCase(); }), "validé dans l'appli · pas encore transmis " + (D.source === "CIBTP" ? "à la caisse" : "à la paie"), J(p.jours), "app"); });
+      (D.appli || []).forEach(function (p) { l3(per(p).replace(/^./, function (c) { return c.toUpperCase(); }), "validé dans l'appli" + (p.sansSolde ? " · " + J(p.jours) + " dont " + J(p.sansSolde) + " sans solde" : "") + " · pas encore transmis " + (D.source === "CIBTP" ? "à la caisse" : "à la paie"), J(p.jours - (p.sansSolde || 0)), "app"); });
       H.forEach(function (h) {
         if (!h.du) { l3("Congés pris chez un autre employeur", "repris par la caisse", J(h.jours)); return; }
         l3(per(h).replace(/^./, function (c) { return c.toUpperCase(); }), (h.etat ? h.etat.charAt(0).toLowerCase() + h.etat.slice(1) : "") + (h.du > ajd() ? " · à venir" : ""), J(h.jours));
@@ -1390,6 +1396,51 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     B.appendChild(bt);
     boutonCaisse(B);
   }
+  /* =====================================================================
+     V3.12 — DEMANDE D'ACOMPTE SUR SALAIRE
+     ===================================================================== */
+  var JETON_AC = "";
+  function preparerAcompte() {
+    $("ac-ok").hidden = true; msg("ac-msg", "");
+    var I = (ACC && ACC.acompte) || {}, C = $("ac-circuit"); C.innerHTML = "";
+    var etape = function (n, qui, txt) { var d = el("div"), i = el("i", null, String(n)), sp = el("span"); if (qui) sp.appendChild(el("b", null, qui)); sp.appendChild(document.createTextNode(txt)); d.appendChild(i); d.appendChild(sp); C.appendChild(d); };
+    var n = 1;
+    if (!I.direct) etape(n++, I.responsable || "Ton responsable", " accepte ou refuse ta demande.");
+    etape(n++, "", (I.direct ? "Ta demande est acceptée tout de suite : " : "Si elle est acceptée : ")); C.lastChild.lastChild.appendChild(el("b", null, I.paiement || "Fabien SALAGNAC")); C.lastChild.lastChild.appendChild(document.createTextNode(" fait le virement."));
+    etape(n++, I.paie || "Virginia DA COSTA", " le déduit de ta prochaine paie.");
+    $("ac-date").min = ajd();
+    afficherAcomptes();
+  }
+  function afficherAcomptes() {
+    var L = $("ac-liste"); L.innerHTML = "";
+    var A = (ACC && ACC.acomptes) || [];
+    if (!A.length) { L.appendChild(el("p", "vide", "Aucune demande envoyée pour le moment.")); return; }
+    A.forEach(function (x) {
+      var it = el("div", "item"), st = x.statut === "Acceptée" ? "acc" : x.statut === "Refusée" ? "ref" : "att";
+      it.appendChild(el("div", "t", eur(x.montant) + " · souhaité le " + x.souhaite));
+      var s = el("div"); s.appendChild(el("span", "st " + st, x.statut)); it.appendChild(s);
+      it.appendChild(el("div", "d", "envoyée le " + String(x.envoyeLe).slice(0, 10) + (x.statut !== "En attente" && x.par ? " · " + x.statut.toLowerCase() + " par " + x.par + " le " + String(x.le).slice(0, 10) : "") +
+        (x.statut === "Acceptée" && ACC.acompte && ACC.acompte.paiement ? " · virement par " + ACC.acompte.paiement : "")));
+      if (x.statut === "Refusée" && x.motifRefus) it.appendChild(el("div", "d", "Motif du refus : " + x.motifRefus));
+      L.appendChild(it);
+    });
+  }
+  $("ac-envoyer").addEventListener("click", function () {
+    var mt = parseFloat(String($("ac-mt").value).replace(/[\s\u00a0\u202f€]/g, "").replace(",", ".")), dt = $("ac-date").value, b = this;
+    if (!isFinite(mt) || mt <= 0) return msg("ac-msg", "Indique le montant demandé.", "err");
+    if (!dt) return msg("ac-msg", "Indique la date à laquelle tu souhaites le recevoir.", "err");
+    if (dt < ajd()) return msg("ac-msg", "La date souhaitée ne peut pas être passée.", "err");
+    if (!JETON_AC) JETON_AC = nouveauJeton();
+    b.disabled = true; msg("ac-msg", "Envoi en cours…");
+    api("envoyerAcompte", {montant: mt, date: dt, jeton: JETON_AC, simulation: SIMULATION}).then(function (L) {
+      b.disabled = false; msg("ac-msg", ""); JETON_AC = "";
+      if (SIMULATION) { msg("ac-msg", "MODE TEST : demande contrôlée, rien n'est enregistré ni envoyé.", "err"); return; }
+      if (ACC) { ACC.acomptes = L || []; ecrire(K("acc"), JSON.stringify(ACC)); }
+      var I = (ACC && ACC.acompte) || {};
+      $("ac-ok").textContent = "✓ Demande de " + eur(mt) + (I.direct ? " acceptée : " + (I.paiement || "Fabien SALAGNAC") + " et " + (I.paie || "Virginia") + " sont prévenus." : " envoyée à " + (I.responsable || "ton responsable") + ". Tu recevras sa réponse par mail.");
+      $("ac-ok").hidden = false; $("ac-mt").value = ""; $("ac-date").value = ""; afficherAcomptes(); window.scrollTo(0, 0);
+    }, function (e) { b.disabled = false; reseauMsg("ac-msg", e); });   // même jeton si on réessaie : pas de doublon
+  });
   /* V3.9 — espace salarié de la caisse des congés (lien propre à chaque société) */
   function boutonCaisse(B) {
     var D = ACC && ACC.droits; if (!D || !D.lienCaisse) return;
@@ -1413,7 +1464,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
       var it = el("div", "item"), st = x.statut === "Acceptée" ? "acc" : x.statut === "Refusée" ? "ref" : "att";
       it.appendChild(el("div", "t", String(x.periodes).replace(/ ; /g, " · ")));
       var s = el("div"); s.appendChild(el("span", "st " + st, x.statut)); it.appendChild(s);
-      it.appendChild(el("div", "d", x.motif + " · " + nb(Number(x.jours) || 0) + unite(x.unite === "ouvrables", Number(x.jours) || 0) + " · envoyée le " + String(x.envoyeLe).slice(0, 10) +
+      it.appendChild(el("div", "d", x.motif + " · " + nb(Number(x.jours) || 0) + unite(x.unite === "ouvrables", Number(x.jours) || 0) + (Number(x.sansSolde) ? " dont " + nb(Number(x.sansSolde)) + " sans solde" : "") + " · envoyée le " + String(x.envoyeLe).slice(0, 10) +
         (x.statut !== "En attente" && x.par ? " · " + x.statut.toLowerCase() + " par " + x.par + " le " + String(x.le).slice(0, 10) : "")));
       if (x.statut === "Refusée" && x.motifRefus) it.appendChild(el("div", "d", "Motif du refus : " + x.motifRefus));
       L.appendChild(it);
@@ -1433,7 +1484,7 @@ window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index
     if (id === "jour") id = "heures";
     if (id === "trajet" || id === "frais") id = "ndf";
     if (id === "arret-ok") id = "arret";
-    var DROIT = {heures: "heures", conges: "conges", arret: "arret", ndf: "ndf", carte: "carte", profil: ""};
+    var DROIT = {heures: "heures", conges: "conges", arret: "arret", ndf: "ndf", carte: "carte", profil: "", acompte: "acompte"};
     var permis = ACC && ACC.salarie && DROIT.hasOwnProperty(id) && (DROIT[id] === "" || !$("go-" + id) || !$("go-" + id).hidden);
     if (!permis) { try { history.replaceState({e: "accueil"}, ""); } catch (e) {} return; }
     try { history.replaceState({e: id}, ""); } catch (e) {}

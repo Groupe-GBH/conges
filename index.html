@@ -16,7 +16,7 @@
 <style>
   :root{--fond:#eef0ec;--carte:#fff;--carte2:#f6f7f4;--encre:#18221e;--gris:#55615c;--trait:#d6dcd7;--trait2:#b8c2bc;--fin:#edf0ed;
         --ok:#1e6b4c;--ok-c:#e1f0e8;--err:#8f1f17;--err-v:#c0392b;--err-c:#fdecea;--al:#94590a;--al-c:#f8eddc;
-        --h:#8a4b08;--h2:#c2700f;--h-r:#f1e4d3;--h-f:#6b3a06;--h-c:#fbf3ea;--h-t:#e3c9a8;--cj:#0f6e6e;--cj-c:#e0f1f0;--nf:#1d5a86;--cb:#5a3a8e;}
+        --h:#8a4b08;--h2:#c2700f;--h-r:#f1e4d3;--h-f:#6b3a06;--h-c:#fbf3ea;--h-t:#e3c9a8;--cj:#0f6e6e;--cj-c:#e0f1f0;--nf:#1d5a86;--cb:#5a3a8e;--ac:#2e7d32;}
   *{box-sizing:border-box;}
   [hidden]{display:none !important;}
   html{-webkit-text-size-adjust:100%;}
@@ -40,7 +40,7 @@
   .gros{text-decoration:none;border:0;border-radius:16px;padding:16px 18px;display:flex;gap:16px;align-items:center;min-height:64px;width:100%;text-align:left;font:inherit;color:#fff;cursor:pointer;}
   .gros b{font-size:19px;display:block;} .gros small{font-size:14px;opacity:.92;display:block;font-weight:400;}
   .gros svg{flex:none;}
-  .g-h{background:var(--h);padding:20px 18px;} .g-cj{background:var(--cj);} .g-nf{background:var(--nf);} .g-cb{background:var(--cb);}
+  .g-h{background:var(--h);padding:20px 18px;} .g-cj{background:var(--cj);} .g-nf{background:var(--nf);} .g-cb{background:var(--cb);} .g-ac{background:var(--ac);}
   .g-ar{background:#fff;color:var(--err);border:2px solid var(--err-v);} .g-ar small{color:var(--gris);opacity:1;}
   .pied{font-size:12px;color:var(--gris);text-align:center;}
   .panneau{background:var(--carte);border:1px solid var(--trait);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;}
@@ -166,8 +166,13 @@
   section.ecran > .titre .ico{position:absolute;right:14px;top:50%;transform:translateY(-50%);opacity:.22;pointer-events:none;}
   section.ecran > .titre .sous{display:block;font-size:13.5px;color:rgba(255,255,255,.9);font-weight:500;margin-top:2px;padding-right:56px;}
   #heures,#jour{--band:var(--h);} #conges{--band:var(--cj);} #arret,#arret-ok{--band:var(--err-v);}
-  #ndf,#trajet,#frais{--band:var(--nf);} #carte{--band:var(--cb);} #profil{--band:#2f3d37;}
+  #ndf,#trajet,#frais{--band:var(--nf);} #carte{--band:var(--cb);} #acompte{--band:var(--ac);} #profil{--band:#2f3d37;}
   #conges .bandeau-cj{display:none;}
+  /* V3.12 — demande d'acompte */
+  .b-ac{background:var(--ac)!important;border-color:var(--ac)!important;color:#fff;}
+  .ac-mt{display:flex;align-items:center;gap:8px;} .ac-mt input{font-size:28px;font-weight:700;text-align:right;max-width:180px;} .ac-mt b{font-size:26px;}
+  .circuit{display:grid;gap:8px;margin-top:4px;} .circuit div{display:flex;gap:10px;align-items:flex-start;font-size:14px;}
+  .circuit i{flex:0 0 24px;height:24px;border-radius:50%;background:var(--ac);color:#fff;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px;}
   section.ecran button.sec{color:var(--band,var(--cj));border-color:var(--band,var(--cj));}
   #arret button:not(.sec):not(.retour){background:var(--err-v);border-color:var(--err-v);}
   /* V3.7 — coche en cours d'enregistrement + message en haut de l'écran */
@@ -273,6 +278,10 @@
     <button type="button" class="gros g-cb" id="go-carte" data-go="carte" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M3 10h18M7 15h3"></path></svg>
       <span><b>Carte de la société</b><small>J'envoie le ticket, rien à me rembourser</small></span>
+    </button>
+    <button type="button" class="gros g-ac" id="go-acompte" data-go="acompte" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6"></path></svg>
+      <span><b>Demande d'acompte</b><small>Une avance sur mon salaire</small></span>
     </button>
     <p class="note err" id="acc-msg"></p>
   </section>
@@ -432,6 +441,22 @@
     <div class="semaine"><div class="sem-t"><span>Mes tickets envoyés</span></div><div id="cb-liste"></div></div>
   </section>
 
+  <!-- ================= DEMANDE D'ACOMPTE (V3.12) ================= -->
+  <section class="ecran" id="acompte" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <h1>Demande d'acompte</h1></div>
+    <div class="ok-envoi" id="ac-ok" hidden></div>
+    <div class="panneau">
+      <div class="champ"><label for="ac-mt">Montant demandé</label><div class="ac-mt"><input id="ac-mt" inputmode="decimal" autocomplete="off" placeholder="0"><b>€</b></div></div>
+      <div class="champ"><label for="ac-date">Date à laquelle je souhaite le recevoir</label><input type="date" id="ac-date"></div>
+      <span class="lib" style="margin-top:6px">Ce qui se passe ensuite</span>
+      <div class="circuit" id="ac-circuit"></div>
+    </div>
+    <p class="note" id="ac-msg"></p>
+    <button type="button" class="b-ac gros-b" id="ac-envoyer">Envoyer ma demande</button>
+    <div class="semaine"><div class="sem-t"><span>Mes demandes d'acompte</span></div><div id="ac-liste"></div></div>
+  </section>
+
   <!-- ================= NOTE DE FRAIS ================= -->
   <section class="ecran" id="ndf" hidden>
     <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
@@ -509,12 +534,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.10"></script>
-<script src="app.js?v=3.10"></script>
+<script src="config.js?v=3.12"></script>
+<script src="app.js?v=3.12"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.10';
+  var V = '3.12';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
