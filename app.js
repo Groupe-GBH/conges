@@ -1,5 +1,6 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.10 du 18/12/2026 : actualiser la page (ou la tirer vers le bas) garde l'écran où l'on était au lieu de revenir au menu principal.
    - Accueil : boutons selon les cases cochées du salarié (onglet « Salariés » des notes de frais).
    - Mes heures : journée pré-remplie (horaire habituel) à confirmer d'un geste, ou à corriger au quart d'heure ;
      chantier(s) tapés à la main (l'appli retient les derniers) ; panier / ticket restaurant si le salarié y a droit ;
@@ -10,7 +11,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.9";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.10";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1427,12 +1428,26 @@ window.APP_VERSION = "3.9";   // doit être égal au numéro « ?v= » de index.
     if (!k) return msg("cleMsg", "Lien non reconnu : collez le lien complet reçu par SMS.", "err");
     CLE = k; ecrire("cle", k); demarrer();
   });
+  // V3.10 : écran à rouvrir après une actualisation ; un écran de détail revient à sa liste, un écran non ouvert au salarié revient à l'accueil
+  function reprendreEcran(id) {
+    if (id === "jour") id = "heures";
+    if (id === "trajet" || id === "frais") id = "ndf";
+    if (id === "arret-ok") id = "arret";
+    var DROIT = {heures: "heures", conges: "conges", arret: "arret", ndf: "ndf", carte: "carte", profil: ""};
+    var permis = ACC && ACC.salarie && DROIT.hasOwnProperty(id) && (DROIT[id] === "" || !$("go-" + id) || !$("go-" + id).hidden);
+    if (!permis) { try { history.replaceState({e: "accueil"}, ""); } catch (e) {} return; }
+    try { history.replaceState({e: id}, ""); } catch (e) {}
+    entrer(id); montrer(id);
+  }
   function demarrer() {
     majReseau(); $("modeTest").hidden = !SIMULATION;
     $("version").textContent = "Mon espace GBH · V" + window.APP_VERSION + (SIMULATION ? " · MODE TEST" : "") + (INSTALLEE ? " · appli installée" : "");
     if (!API) { montrer("accueil"); $("qui").textContent = "Adresse du serveur absente (config.js)."; return; }
     if (!CLE) { montrer("ecran-cle"); return; }
-    try { history.replaceState({e: "accueil"}, ""); } catch (e) {}
+    // V3.10 : une actualisation de la page garde l'écran où l'on était (l'historique du navigateur s'en souvient)
+    var revenir = "";
+    try { revenir = (history.state && history.state.e) || ""; } catch (e) {}
+    if (!revenir) try { history.replaceState({e: "accueil"}, ""); } catch (e) {}
     ACC = lireJson(K("acc"), null); HC = lireJson(K("heures"), null);
     if (HC && HC.lundi !== lundiDe(ajd())) { garderSem(HC); HC = null; }   // semaine passée : on attend la nouvelle
     if (HC && HC.aujourdhui !== ajd()) {   // gardée d'un autre jour de la semaine : « aujourd'hui » avance tout de suite
@@ -1443,6 +1458,7 @@ window.APP_VERSION = "3.9";   // doit être égal au numéro « ?v= » de index.
     montrer("accueil");
     if (ACC && ACC.salarie) { afficherAccueil(); preparerConges(); afficherHeures(); }   // tout de suite : les dernières informations gardées
     else $("qui").textContent = "Chargement…";
+    if (revenir) reprendreEcran(revenir);
     actualiser();
     viderFile();
   }
