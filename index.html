@@ -168,6 +168,21 @@
   #heures,#jour{--band:var(--h);} #conges{--band:var(--cj);} #arret,#arret-ok{--band:var(--err-v);}
   #ndf,#trajet,#frais{--band:var(--nf);} #carte{--band:var(--cb);} #acompte{--band:var(--ac);} #profil{--band:#2f3d37;}
   #conges .bandeau-cj{display:none;}
+  /* V3.13 — congés : formulaire ouvert par « Nouvelle demande de congés » */
+  .cj-saisie{display:flex;flex-direction:column;gap:12px;}
+  .cj-nouv{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border:0;border-radius:14px;background:var(--cj);color:#fff;font-size:17px;font-weight:700;}
+  .cj-nouv span{font-size:22px;line-height:1;}
+  .cj-ann{background:none!important;border:0!important;color:var(--gris)!important;text-decoration:underline;font-size:15px;padding:8px;min-height:0;box-shadow:none;}
+  /* V3.13 — envoi en cours : fenêtre bloquante avec barre et pourcentage */
+  .envoi-voile{position:fixed;inset:0;background:rgba(24,34,30,.55);z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;}
+  .envoi-boite{background:#fff;border-radius:18px;padding:22px 20px 18px;width:100%;max-width:340px;box-shadow:0 18px 50px rgba(0,0,0,.3);text-align:center;}
+  .envoi-boite .ic{width:52px;height:52px;border-radius:50%;background:#e6eef5;color:var(--nf);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;}
+  .envoi-boite b{display:block;font-size:18px;margin-bottom:4px;} .envoi-boite p{margin:0;color:var(--gris);font-size:14px;}
+  .envoi-barre{height:10px;border-radius:5px;background:#e3e8e4;overflow:hidden;margin:16px 0 6px;} .envoi-barre i{display:block;height:100%;width:0;background:var(--nf);border-radius:5px;transition:width .2s linear;}
+  .envoi-etape{font-size:13px;color:var(--gris);display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;}
+  .envoi-garde{margin-top:14px;font-size:13px;background:#fff6e5;color:#7a4b00;border-radius:10px;padding:8px 10px;}
+  .envoi-voile.fin .envoi-etape span:first-child{color:#165a3d;font-weight:700;}
+  body.envoi-on{overflow:hidden;}
   /* V3.12 — demande d'acompte */
   .b-ac{background:var(--ac)!important;border-color:var(--ac)!important;color:#fff;}
   .ac-mt{display:flex;align-items:center;gap:8px;} .ac-mt input{font-size:28px;font-weight:700;text-align:right;max-width:180px;} .ac-mt b{font-size:26px;}
@@ -373,8 +388,10 @@
   <section class="ecran" id="conges" hidden>
     <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Mes congés</h1></div>
     <div id="cj-droits" style="display:flex;flex-direction:column;gap:12px" hidden></div>
-    <div class="bandeau-cj" id="cj-form"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
     <div class="ok-envoi" id="cj-ok" hidden></div>
+    <button type="button" class="cj-nouv" id="cj-nouv"><span aria-hidden="true">+</span> Nouvelle demande de congés</button>
+    <div class="cj-saisie" id="cj-saisie" hidden>
+    <div class="bandeau-cj" id="cj-form"><span>🏖️ Demande de congés</span><small id="cj-a"></small></div>
     <div class="panneau">
       <h2>Période(s)</h2>
       <div id="cj-per" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -394,6 +411,8 @@
     </div>
     <p class="note" id="cj-msg"></p>
     <div class="actions"><button type="button" id="cj-envoyer">Envoyer la demande</button></div>
+    <div class="actions"><button type="button" class="cj-ann" id="cj-annuler">Annuler</button></div>
+    </div>
     <div class="panneau"><h2>Mes demandes</h2><div id="cj-liste" style="display:flex;flex-direction:column;gap:8px"></div></div>
   </section>
 
@@ -534,12 +553,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.12"></script>
-<script src="app.js?v=3.12"></script>
+<script src="config.js?v=3.13"></script>
+<script src="app.js?v=3.13"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.12';
+  var V = '3.13';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

@@ -1,5 +1,8 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.13 du 22/12/2026 : ouverture plus rapide (« Mes heures » demandé en même temps que l'accueil, sans attendre sa réponse) ;
+                          envois longs (note, frais avec photo, ticket, arrêt, congés, acompte, profil…) : fenêtre bloquante avec barre et pourcentage,
+                          l'écran se libère quand c'est fini ; congés : le formulaire s'ouvre avec « Nouvelle demande de congés ».
    V3.12 du 18/12/2026 : demande d'acompte sur salaire (tuile, écran, liste de mes demandes).
    V3.11 du 18/12/2026 : congés restants — les jours « sans solde » d'une demande (saisis au classeur) ne sont pas retirés et sont indiqués.
    V3.10 du 18/12/2026 : actualiser la page (ou la tirer vers le bas) garde l'écran où l'on était au lieu de revenir au menu principal.
@@ -13,7 +16,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.13";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -68,13 +71,14 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
   function entrer(id) {
     if (id === "heures") { HS = SEM_LUNDI ? (HS && HS.lundi === SEM_LUNDI ? HS : cacheSem(SEM_LUNDI)) : HC; afficherHeures(); chargerHeures(SEM_LUNDI); }
     if (id === "arret") preparerArret();
-    if (id === "conges") $("cj-ok").hidden = true;
+    if (id === "conges") { $("cj-ok").hidden = true; fermerFormConges(); }
     if (id === "profil") preparerProfil();
     if (id === "carte") preparerCarte();
     if (id === "acompte") preparerAcompte();   // V3.12
     if (id === "ndf") { afficherNote(); chargerNdf(afficherNote); }
   }
-  window.addEventListener("popstate", function (ev) { var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; if ((id === "trajet" || id === "frais") && !N) id = "ndf"; entrer(id); montrer(id); });
+  window.addEventListener("popstate", function (ev) { if (ENVOI) { try { history.pushState({e: ECRAN}, ""); } catch (e) {} return; }   // V3.13 : pas de retour pendant un envoi
+    var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; if ((id === "trajet" || id === "frais") && !N) id = "ndf"; entrer(id); montrer(id); });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-go],[data-retour],[data-accueil],[data-ext]");
     if (!b) return;
@@ -110,6 +114,46 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     // V3.2 : nouvelle version installée → l'écran se recharge une fois tout seul (plus besoin de fermer / rouvrir)
     var dejaControle = !!navigator.serviceWorker.controller, recharge = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () { if (dejaControle && !recharge) { recharge = true; location.reload(); } });
+  }
+
+  /* ---------- V3.13 — ENVOI EN COURS : fenêtre bloquante, barre et pourcentage ----------
+     Le serveur ne dit pas où il en est : la barre avance selon la durée habituelle de l'envoi (elle ralentit et attend à 95 %
+     si c'est plus long), puis passe à 100 % à la réponse. Rien ne peut être touché pendant ce temps ; l'écran se libère à la fin. */
+  var ENVOI = null;
+  var ICO_ENVOI = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4 20-7z"></path></svg>';
+  var ETAPES = {
+    note: [[0, "Envoi des lignes"], [20, "Création du PDF"], [70, "Envoi du mail"]],
+    pdf: [[0, "Lecture de la note"], [25, "Création du PDF"], [85, "Téléchargement"]],
+    photo: [[0, "Envoi de la photo"], [55, "Enregistrement"]],
+    mail: [[0, "Envoi des photos"], [35, "Création du PDF"], [75, "Envoi du mail"]],
+    demande: [[0, "Envoi de la demande"], [40, "Création du PDF"], [75, "Envoi du mail"]],
+    simple: [[0, "Envoi"], [60, "Enregistrement"]]
+  };
+  /** o : {titre, sous, duree (secondes habituelles), etapes (clé de ETAPES), couleur}. f : fonction qui lance l'envoi (promesse).
+      Renvoie une promesse : réussite après la barre à 100 % et la fenêtre fermée, échec dès la fermeture de la fenêtre. */
+  function envoiAvec(o, f) {
+    var v = el("div", "envoi-voile"), bx = el("div", "envoi-boite"), ic = el("div", "ic"), barre = el("div", "envoi-barre"), i = el("i"), et = el("div", "envoi-etape"), lib = el("span"), pc = el("span");
+    v.setAttribute("role", "alertdialog"); v.setAttribute("aria-live", "polite"); v.setAttribute("aria-label", o.titre);
+    ic.innerHTML = ICO_ENVOI; if (o.couleur) { ic.style.color = o.couleur; i.style.background = o.couleur; }
+    bx.appendChild(ic); bx.appendChild(el("b", "", o.titre)); if (o.sous) bx.appendChild(el("p", "", o.sous));
+    barre.appendChild(i); bx.appendChild(barre); et.appendChild(lib); et.appendChild(pc); bx.appendChild(et);
+    bx.appendChild(el("div", "envoi-garde", "Gardez l'appli ouverte jusqu'à la fin.")); v.appendChild(bx);
+    document.body.appendChild(v); document.body.classList.add("envoi-on");
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+    var E = ETAPES[o.etapes] || ETAPES.simple, ecoule = 0, tau = Math.max(1, o.duree || 6) * 1000 / 2.3, fini = false;   // temps compté par l'horloge de la barre
+    function poser(p) {
+      p = Math.max(0, Math.min(100, Math.floor(p))); i.style.width = p + "%"; pc.textContent = p + " %";
+      var t = E[0][1]; E.forEach(function (x) { if (p >= x[0]) t = x[1]; }); lib.textContent = p >= 100 ? "Terminé" : t;
+    }
+    function avance() { if (fini) return; ecoule += 150; poser(95 * (1 - Math.exp(-ecoule / tau))); }
+    poser(0); var tm = setInterval(avance, 150);
+    ENVOI = {v: v};
+    function fermer() { clearInterval(tm); fini = true; if (v.parentNode) v.parentNode.removeChild(v); document.body.classList.remove("envoi-on"); ENVOI = null; }
+    var pr; try { pr = Promise.resolve(f()); } catch (e) { pr = Promise.reject(e); }
+    return pr.then(function (r) {
+      fini = true; clearInterval(tm); poser(100); v.classList.add("fin");
+      return new Promise(function (ok) { setTimeout(function () { fermer(); ok(r); }, 450); });
+    }, function (e) { fermer(); throw e; });
   }
 
   /* ---------- dates ---------- */
@@ -190,10 +234,12 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
   function actualiser() {
     if (!CLE) return;
     return api("accueil").then(function (d) {
+      var avantH = ACC && ACC.heures ? JSON.stringify(ACC.heures) : "";
       ACC = d; ecrire(K("acc"), JSON.stringify(d)); $("maj").hidden = true; msg("acc-msg", "");
       afficherAccueil(); afficherListe(); if (CJ_PRET === false) preparerConges();
       if (ECRAN === "acompte") afficherAcomptes();   // V3.12
-      if (d.heures) { chargerHeures(""); if (SEM_LUNDI) chargerHeures(SEM_LUNDI); }
+      // V3.13 : la semaine a déjà été demandée au démarrage avec le lien gardé ; on ne la redemande que si ce lien a changé ou s'il n'y en avait pas
+      if (d.heures) { var neuf = JSON.stringify(d.heures) !== avantH; chargerHeures("", neuf); if (SEM_LUNDI) chargerHeures(SEM_LUNDI, neuf); }
     }, function (e) {
       if (e.reseau) { if (!ACC) { montrer("accueil"); $("qui").textContent = "Pas de réseau. Réessayez quand le téléphone capte."; } return; }
       if (!ACC) { montrer("accueil"); $("qui").textContent = e.message; } else { $("maj").textContent = e.message; $("maj").hidden = false; }
@@ -245,16 +291,21 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     ecrire(K("semL"), JSON.stringify(L.slice(0, 12)));
   }
   function cacheSem(l) { var s = lireJson(K("sem-" + l), null); return s ? appliquerFile(semNormale(s)) : null; }
-  var EN_COURS = {}, PRE = false;
+  var EN_COURS = {}, PRE = false, RECU = {}, NUM_H = {};   // V3.13 : RECU = heure de la dernière réponse par semaine, NUM_H = numéro de la dernière demande
   function majCharge() { var l = $("h-nav-l"); if (l) l.classList.toggle("maj", !!EN_COURS[SEM_LUNDI || "c"]); }
-  function chargerHeures(lundi) {
+  /** force (V3.13) : redemander même si la même semaine est déjà en route ou vient d'arriver (lien des heures changé). */
+  function chargerHeures(lundi, force) {
     if (!ACC || !ACC.heures) return;
-    var cle = lundi || "c"; EN_COURS[cle] = (EN_COURS[cle] || 0) + 1; majCharge();
+    var cle = lundi || "c";
+    if (!force && (EN_COURS[cle] || Date.now() - (RECU[cle] || 0) < 20000)) return;   // V3.13 : pas de double demande
+    var n = NUM_H[cle] = (NUM_H[cle] || 0) + 1;
+    EN_COURS[cle] = (EN_COURS[cle] || 0) + 1; majCharge();
     function fin() { if (!--EN_COURS[cle]) delete EN_COURS[cle]; majCharge(); }
     apiH("semaine", lundi ? {lundi: lundi} : {}).then(function (s) {
-      fin(); recevoir(s); afficherHeures(); majOubli(); msg("h-msg", ""); precharger(s.lundi);
+      fin(); RECU[cle] = Date.now(); recevoir(s); afficherHeures(); majOubli(); msg("h-msg", ""); precharger(s.lundi);
     }, function (e) {
       fin();
+      if (n !== NUM_H[cle]) return;   // une demande plus récente est partie (ex. lien des heures mis à jour) : on attend sa réponse
       if (e.reseau) { if (ECRAN === "heures" && lundi && (SEM_LUNDI || "") === lundi) msg("h-msg", HS ? "Pas de réseau : semaine gardée sur le téléphone (elle peut ne pas être à jour)." : "Pas de réseau : cette semaine n'est pas encore gardée sur le téléphone."); return; }
       msg("h-msg", e.message, "err");
     });
@@ -570,8 +621,9 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (navigator.onLine === false) return msg("ar-msg", "Pas de réseau : l'arrêt part avec ses photos, réessayez dès que le téléphone capte.", "err");
     if (!AR_JETON) AR_JETON = nouveauJeton();   // même jeton si on réessaie : jamais deux mails
     var d = {pages: PAGES.map(function (p) { return {mime: "image/jpeg", base64: p.url.split(",")[1]}; }), du: du, au: au, jeton: AR_JETON, simulation: SIMULATION};
-    var b = this; b.disabled = true; msg("ar-msg", "Envoi en cours… (gardez l'appli ouverte)");
-    api("arret", d).then(function (r) {
+    var b = this; b.disabled = true; msg("ar-msg", "");
+    envoiAvec({titre: "Envoi de votre arrêt…", sous: PAGES.length + (PAGES.length > 1 ? " pages" : " page") + " · du " + fr(du) + " au " + fr(au), duree: 6 + 1.5 * PAGES.length, etapes: "mail"},
+      function () { return api("arret", d); }).then(function (r) {
       b.disabled = false; msg("ar-msg", "");
       var N = r.destinataires || [];
       $("ao-t").textContent = r.simulation ? "TEST réussi : rien n'a été envoyé" : "Arrêt envoyé";
@@ -579,7 +631,7 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
       PAGES = []; AR_JETON = ""; $("ar-du").value = ""; $("ar-au").value = "";
       try { history.replaceState({e: "arret-ok"}, ""); } catch (e) {}
       montrer("arret-ok");
-      if (!r.simulation && ACC && ACC.heures) chargerHeures("");
+      if (!r.simulation && ACC && ACC.heures) chargerHeures("", true);
     }, function (e) {
       b.disabled = false;
       msg("ar-msg", e.reseau ? "Le réseau a coupé pendant l'envoi : touchez à nouveau « Envoyer mon arrêt » (il ne partira qu'une fois)." : e.message, "err");
@@ -758,8 +810,9 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (!PAGES_CB.length) return msg("cb-msg", "Prenez d'abord le ticket en photo.", "err");
     if (enTest("cb-msg")) return;
     var pdf; try { pdf = PAGES_CB[0].mime === "application/pdf" ? PAGES_CB[0].bytes : pdfDepuisPhotos(PAGES_CB); } catch (e) { return msg("cb-msg", "Impossible de préparer le PDF : reprenez les photos.", "err"); }
-    var ch = $("cb-ch").value.trim(), b = this; b.disabled = true; msg("cb-msg", "Envoi en cours… (gardez l'appli ouverte)");
-    api("ticket", {jeton: JETON_CB, chantier: ch, nbPages: PAGES_CB.length, pages: [{base64: enBase64(pdf), mime: "application/pdf"}]}).then(function (L) {
+    var ch = $("cb-ch").value.trim(), b = this; b.disabled = true; msg("cb-msg", "");
+    envoiAvec({titre: "Envoi du ticket…", sous: PAGES_CB.length + (PAGES_CB.length > 1 ? " pages" : " page") + (ch ? " · " + ch : ""), duree: 5 + 0.8 * PAGES_CB.length, etapes: "mail", couleur: "var(--cb)"},
+      function () { return api("ticket", {jeton: JETON_CB, chantier: ch, nbPages: PAGES_CB.length, pages: [{base64: enBase64(pdf), mime: "application/pdf"}]}); }).then(function (L) {
       b.disabled = false; msg("cb-msg", ""); if (ch) retenirChantiers([ch]);
       if (N) { N.tickets = L || []; ecrire(K("ndf"), JSON.stringify(N)); }
       PAGES_CB = []; JETON_CB = ""; $("cb-ch").value = ""; dessinerPagesCb(); afficherTickets();
@@ -851,17 +904,20 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
   $("b-trajet").addEventListener("click", function () { ouvrirTrajet(null); });
   $("b-frais").addEventListener("click", function () { ouvrirFrais(null); });
   $("n-apercu").addEventListener("click", function () {
-    var b = this; b.disabled = true; msg("n-msg", "Création de l'aperçu…");
-    api("apercu").then(function (r) { b.disabled = false; telecharger(r); msg("n-msg", "Aperçu ouvert (rien n'a été envoyé)." + (r.joints ? " " + r.joints + " justificatif(s) PDF seront joints au mail en plus." : ""), "ok"); },
+    var b = this; b.disabled = true; msg("n-msg", "");
+    envoiAvec({titre: "Création de l'aperçu…", sous: "Rien n'est envoyé", duree: 6, etapes: "pdf"}, function () { return api("apercu"); }).then(function (r) { b.disabled = false; telecharger(r); msg("n-msg", "Aperçu ouvert (rien n'a été envoyé)." + (r.joints ? " " + r.joints + " justificatif(s) PDF seront joints au mail en plus." : ""), "ok"); },
       function (e) { b.disabled = false; reseauMsg("n-msg", e); });
   });
+  var T_CONF = 0;
   $("n-envoi").addEventListener("click", function () {
     var b = this;
-    if (!b.dataset.c) { b.dataset.c = "1"; b.classList.add("b-ar"); b.textContent = "Confirmer l'envoi"; setTimeout(function () { delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note"; }, 8000); return; }
-    delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note";
+    if (!b.dataset.c) { b.dataset.c = "1"; b.classList.add("b-ar"); b.textContent = "Confirmer l'envoi"; clearTimeout(T_CONF); T_CONF = setTimeout(function () { delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note"; }, 8000); return; }
+    clearTimeout(T_CONF); delete b.dataset.c; b.classList.remove("b-ar"); b.textContent = "Envoyer ma note";
     if (enTest("n-msg")) return;
-    b.disabled = $("n-apercu").disabled = true; msg("n-msg", "Création du PDF et envoi… (gardez l'appli ouverte)");
-    api("envoyerNote").then(function (r) {
+    var t = totaux(), nj = t.frais.length;
+    b.disabled = $("n-apercu").disabled = true; msg("n-msg", "");
+    envoiAvec({titre: "Envoi de votre note…", sous: "Note de " + eur(t.totIK + t.totFrais) + (nj ? " · " + nj + (nj > 1 ? " justificatifs" : " justificatif") : "") + (t.ik.length ? " · " + t.ik.length + (t.ik.length > 1 ? " trajets" : " trajet") : ""),
+               duree: 8 + 1.5 * nj, etapes: "note"}, function () { return api("envoyerNote"); }).then(function (r) {
       msg("n-msg", ""); $("n-ok").textContent = "✓ Note de " + eur(r.total) + " envoyée à " + r.a + " pour validation" + (r.copie ? " (copie à " + r.copie + ")" : "") + ". La note repart à zéro.";
       $("n-ok").hidden = false; window.scrollTo(0, 0); chargerNdf(afficherNote);
     }, function (e) { reseauMsg("n-msg", e); afficherNote(); });
@@ -873,15 +929,15 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     b.appendChild(el("span", "note", "Le " + d.envoyeLe + " · période du " + d.periode + " · " + eur(d.total)));
     b.appendChild(el("span", valide ? "badge-ok" : "badge-ko", valide ? "Validée par " + d.par + " le " + d.le : d.statut === "À valider" ? "En attente de validation" : d.statut));
     var dl = el("button", "sec b-nf2", "Télécharger son PDF"); dl.type = "button";
-    dl.addEventListener("click", function () { dl.disabled = true; api("pdfDerniere").then(function (r) { dl.disabled = false; telecharger(r); }, function (e) { dl.disabled = false; reseauMsg("n-msg", e); }); });
+    dl.addEventListener("click", function () { dl.disabled = true; envoiAvec({titre: "Préparation du PDF…", duree: 5, etapes: "pdf"}, function () { return api("pdfDerniere"); }).then(function (r) { dl.disabled = false; telecharger(r); }, function (e) { dl.disabled = false; reseauMsg("n-msg", e); }); });
     var bx = el("div", "deux"); bx.appendChild(dl);
     if (!valide) {
       var r = el("button", "sec rouge-sec", "Rouvrir pour corriger"); r.type = "button";
       r.addEventListener("click", function () {
         if (!r.dataset.c) { r.dataset.c = "1"; r.classList.add("conf"); r.textContent = "Confirmer : rouvrir"; setTimeout(function () { delete r.dataset.c; r.classList.remove("conf"); r.textContent = "Rouvrir pour corriger"; }, 8000); return; }
         if (enTest("n-msg")) return;
-        r.disabled = true; msg("n-msg", "Réouverture…");
-        api("rouvrir").then(function (d2) { d2.valideur = N.valideur; N = d2; $("n-ok").hidden = true; ecrire(K("ndf"), JSON.stringify(N)); afficherNote(); msg("n-msg", "Note rouverte : la comptabilité est prévenue. Corrigez les lignes puis renvoyez-la.", "ok"); },
+        r.disabled = true; msg("n-msg", "");
+        envoiAvec({titre: "Réouverture de la note…", sous: "La comptabilité est prévenue", duree: 5, etapes: "simple"}, function () { return api("rouvrir"); }).then(function (d2) { d2.valideur = N.valideur; N = d2; $("n-ok").hidden = true; ecrire(K("ndf"), JSON.stringify(N)); afficherNote(); msg("n-msg", "Note rouverte : la comptabilité est prévenue. Corrigez les lignes puis renvoyez-la.", "ok"); },
           function (e) { r.disabled = false; reseauMsg("n-msg", e); });
       });
       bx.appendChild(r);
@@ -1024,8 +1080,9 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (enTest("f-msg")) return;
     var l = {id: EDIT_F || undefined, type: "Frais", date: $("f-date").value, categorie: $("f-cat").value, description: $("f-desc").value.trim(), chantier: $("f-ch").value.trim(),
              ttc: ttc, tauxTva: !c.tva ? "non récupérable" : $("f-taux").value === "plusieurs" ? "plusieurs taux" : $("f-taux").value, tva: c.tva ? num($("f-tva").value) : 0};
-    var b = this, ed = !!EDIT_F; b.disabled = true; msg("f-msg", "Envoi de la photo et enregistrement…");
-    api("ligne", {ligne: l, photo: PHOTO}).then(function (L) {
+    var b = this, ed = !!EDIT_F, ph = PHOTO; b.disabled = true; msg("f-msg", ph ? "" : "Enregistrement…");
+    var envoi = function () { return api("ligne", {ligne: l, photo: ph}); };
+    (ph ? envoiAvec({titre: "Enregistrement du frais…", sous: l.categorie + " · " + eur(ttc) + " · avec la photo du justificatif", duree: 5, etapes: "photo"}, envoi) : envoi()).then(function (L) {
       b.disabled = false; N.lignes = L; ecrire(K("ndf"), JSON.stringify(N)); if (l.chantier) retenirChantiers([l.chantier]); PHOTO = null;
       $("n-ok").textContent = ed ? "✓ Frais modifié." : "✓ Frais ajouté à la note."; $("n-ok").hidden = false; history.back();
     }, function (e) { b.disabled = false; reseauMsg("f-msg", e); });
@@ -1106,7 +1163,9 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (V.some(function (v) { return !v.nom || !v.cv; })) return msg("pf-msg", "Indiquez le nom et la puissance (CV) de chaque véhicule.", "err");
     if (SIMULATION) return msg("pf-msg", "MODE TEST : vérifié, mais pas enregistré.", "ok");
     var b = this; b.disabled = true; msg("pf-msg", "Enregistrement…");
-    if (ndf) return api("profil", {profil: {email: m, vehicules: V}, cartes: CARTES}).then(function (d) {
+    var nbc = Object.keys(CARTES).length;
+    if (ndf) return (nbc ? envoiAvec({titre: "Enregistrement de votre profil…", sous: nbc + (nbc > 1 ? " cartes grises" : " carte grise"), duree: 4 + 2 * nbc, etapes: "photo"}, function () { return api("profil", {profil: {email: m, vehicules: V}, cartes: CARTES}); })
+                       : api("profil", {profil: {email: m, vehicules: V}, cartes: CARTES})).then(function (d) {
       b.disabled = false; d.valideur = N.valideur; N = d; ecrire(K("ndf"), JSON.stringify(N));
       ACC.salarie.email = d.salarie.email; ecrire(K("acc"), JSON.stringify(ACC)); preparerVehicules(); msg("pf-msg", "✓ Enregistré.", "ok");
     }, function (e) { b.disabled = false; msg("pf-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
@@ -1228,6 +1287,14 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     $("cj-per").appendChild(b); majMotifs(); majTotal();
   }
   $("cj-ajout").addEventListener("click", ajouterPeriode);
+  /* V3.13 — le formulaire de demande ne s'ouvre qu'avec « Nouvelle demande de congés » ; « Annuler » le referme (et l'efface) */
+  function ouvrirFormConges() {
+    $("cj-saisie").hidden = false; $("cj-nouv").hidden = true; $("cj-ok").hidden = true; msg("cj-msg", "");
+    setTimeout(function () { tailleSig(); var f = $("cj-saisie"); if (f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); }, 0);
+  }
+  function fermerFormConges() { $("cj-saisie").hidden = true; $("cj-nouv").hidden = false; }
+  $("cj-nouv").addEventListener("click", ouvrirFormConges);
+  $("cj-annuler").addEventListener("click", function () { vider(); msg("cj-msg", ""); fermerFormConges(); window.scrollTo(0, 0); });
   function valeurs(b) { var v = function (k) { return b.querySelector("[data-k=" + k + "]").value; }; return {du: v("du"), au: v("au") || v("du"), debut: v("debut"), fin: v("fin")}; }
   function typesBloc(b) {
     return Array.prototype.filter.call(b.querySelectorAll("[data-t]"), function (c) { return c.checked; }).map(function (c) {
@@ -1316,11 +1383,13 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     var sig = SIGNE ? signature() : ""; if (!sig) return msg("cj-msg", "Signez la demande dans le cadre avant de l'envoyer.", "err");
     if (!JETON) JETON = nouveauJeton();
     var d = {periodes: P, motif: MOTIF, precision: $("cj-prec").value.trim(), signature: sig, jeton: JETON, simulation: SIMULATION};
-    var bouton = this; bouton.disabled = true; msg("cj-msg", "Envoi en cours…");
-    api("envoyerConges", d).then(function (L) {
+    var bouton = this; bouton.disabled = true; msg("cj-msg", "");
+    var tot = P.reduce(function (s, p) { return s + joursP(p); }, 0);
+    envoiAvec({titre: "Envoi de votre demande…", sous: MOTIF + " · " + nb(tot) + unite(ouvrablesActifs(), tot), duree: 6, etapes: "demande", couleur: "var(--cj)"},
+      function () { return api("envoyerConges", d); }).then(function (L) {
       bouton.disabled = false; msg("cj-msg", "");
-      if (L && L.simulation) { vider(); $("cj-ok").textContent = "✓ TEST réussi (" + nb(L.total) + " j) : demande vérifiée et PDF fabriqué sur le serveur, mais rien n'a été enregistré ni envoyé."; $("cj-ok").hidden = false; window.scrollTo(0, 0); return; }
-      ACC.conges = L || []; ecrire(K("acc"), JSON.stringify(ACC)); vider(); afficherListe();
+      if (L && L.simulation) { vider(); fermerFormConges(); $("cj-ok").textContent = "✓ TEST réussi (" + nb(L.total) + " j) : demande vérifiée et PDF fabriqué sur le serveur, mais rien n'a été enregistré ni envoyé."; $("cj-ok").hidden = false; window.scrollTo(0, 0); return; }
+      ACC.conges = L || []; ecrire(K("acc"), JSON.stringify(ACC)); vider(); fermerFormConges(); afficherListe();
       $("cj-ok").textContent = ACC.congesDirect ? "✓ Demande enregistrée et acceptée (pas de validation pour les responsables)." : "✓ Demande envoyée" + (ACC.responsableConges ? " à " + ACC.responsableConges : "") + ".";
       $("cj-ok").hidden = false; window.scrollTo(0, 0);
     }, function (err) {
@@ -1328,7 +1397,7 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
       if (err.reseau) {
         var F = file(); if (!F.some(function (x) { return x.svc === "ndf" && x.d.jeton === d.jeton; })) F.push({svc: "ndf", a: "envoyerConges", d: d, le: new Date().toISOString()});
         if (!ecrireFile(F)) return msg("cj-msg", "Pas de réseau et plus de place sur le téléphone : réessayez quand le téléphone capte.", "err");
-        vider(); afficherListe(); msg("cj-msg", "");
+        vider(); fermerFormConges(); afficherListe(); msg("cj-msg", "");
         $("cj-ok").textContent = "📵 Pas de réseau : la demande est gardée sur le téléphone. Elle partira toute seule dès que le réseau revient (appli ouverte).";
         $("cj-ok").hidden = false; window.scrollTo(0, 0);
       } else msg("cj-msg", err.message || "Envoi impossible : réessayez.", "err");
@@ -1391,10 +1460,7 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
       B.appendChild(c3);
     }
     B.appendChild(info);
-    var bt = el("button", null, "Nouvelle demande de congés"); bt.type = "button";
-    bt.addEventListener("click", function () { var f = $("cj-per") && $("cj-per").closest(".panneau"); if (f && f.scrollIntoView) f.scrollIntoView({behavior: "smooth", block: "start"}); });
-    B.appendChild(bt);
-    boutonCaisse(B);
+    boutonCaisse(B);   // V3.13 : le bouton « Nouvelle demande de congés » est sous ce bloc, pour tous les salariés
   }
   /* =====================================================================
      V3.12 — DEMANDE D'ACOMPTE SUR SALAIRE
@@ -1431,8 +1497,9 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (!dt) return msg("ac-msg", "Indique la date à laquelle tu souhaites le recevoir.", "err");
     if (dt < ajd()) return msg("ac-msg", "La date souhaitée ne peut pas être passée.", "err");
     if (!JETON_AC) JETON_AC = nouveauJeton();
-    b.disabled = true; msg("ac-msg", "Envoi en cours…");
-    api("envoyerAcompte", {montant: mt, date: dt, jeton: JETON_AC, simulation: SIMULATION}).then(function (L) {
+    b.disabled = true; msg("ac-msg", "");
+    envoiAvec({titre: "Envoi de votre demande d'acompte…", sous: eur(mt) + " souhaité le " + fr(dt), duree: 4, etapes: "demande", couleur: "var(--ac)"},
+      function () { return api("envoyerAcompte", {montant: mt, date: dt, jeton: JETON_AC, simulation: SIMULATION}); }).then(function (L) {
       b.disabled = false; msg("ac-msg", ""); JETON_AC = "";
       if (SIMULATION) { msg("ac-msg", "MODE TEST : demande contrôlée, rien n'est enregistré ni envoyé.", "err"); return; }
       if (ACC) { ACC.acomptes = L || []; ecrire(K("acc"), JSON.stringify(ACC)); }
@@ -1508,6 +1575,7 @@ window.APP_VERSION = "3.12";   // doit être égal au numéro « ?v= » de index
     if (HC) HC = appliquerFile(HC); HS = HC;
     montrer("accueil");
     if (ACC && ACC.salarie) { afficherAccueil(); preparerConges(); afficherHeures(); }   // tout de suite : les dernières informations gardées
+    if (ACC && ACC.heures) chargerHeures("");   // V3.13 : la semaine part en même temps que l'accueil (lien des heures gardé sur le téléphone)
     else $("qui").textContent = "Chargement…";
     if (revenir) reprendreEcran(revenir);
     actualiser();
