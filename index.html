@@ -235,6 +235,10 @@
   .item .t{font-weight:600;} .item .d{font-size:13px;color:var(--gris);}
   .st{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;}
   .st.acc{background:var(--ok-c);color:var(--ok);} .st.ref{background:var(--err-c);color:var(--err);} .st.att{background:var(--al-c);color:var(--al);} .st.file{background:#e7e9f3;color:#3b4a8a;}
+  /* V3.14 — congés validés en deux temps : statut intermédiaire et pastilles d'étapes */
+  .st.mid{background:#e6eef5;color:#1d5a86;}
+  .etapes{display:flex;gap:6px;align-items:center;font-size:12px;color:#55615c;margin-top:6px;}
+  .etapes i{width:9px;height:9px;border-radius:50%;background:#d6dcd7;display:inline-block;} .etapes i.on{background:#1e6b4c;} .etapes i.non{background:#a3241b;}
   .vide{color:var(--gris);text-align:center;padding:12px 0;}
   #ecran-cle textarea{min-height:90px;}
 </style>
@@ -553,12 +557,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.13"></script>
-<script src="app.js?v=3.13"></script>
+<script src="config.js?v=3.14"></script>
+<script src="app.js?v=3.14"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.13';
+  var V = '3.14';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

@@ -1,5 +1,6 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.14 du 23/12/2026 : congés validés en deux temps (ex. AUSTRAL : Aymen puis Emmanuel) : « Mes demandes » montre l'étape en cours.
    V3.13 du 22/12/2026 : ouverture plus rapide (« Mes heures » demandé en même temps que l'accueil, sans attendre sa réponse) ;
                           envois longs (note, frais avec photo, ticket, arrêt, congés, acompte, profil…) : fenêtre bloquante avec barre et pourcentage,
                           l'écran se libère quand c'est fini ; congés : le formulaire s'ouvre avec « Nouvelle demande de congés ».
@@ -16,7 +17,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.13";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1528,15 +1529,29 @@ window.APP_VERSION = "3.13";   // doit être égal au numéro « ?v= » de index
     var C = (ACC && ACC.conges) || [];
     if (!C.length && !F.length) { L.appendChild(el("p", "vide", "Aucune demande envoyée pour le moment.")); return; }
     C.forEach(function (x) {
-      var it = el("div", "item"), st = x.statut === "Acceptée" ? "acc" : x.statut === "Refusée" ? "ref" : "att";
+      var it = el("div", "item"), st = x.statut === "Acceptée" ? "acc" : x.statut === "Refusée" ? "ref" : "att", lib = x.statut, n1 = x.n1;
+      if (n1) {   // V3.14 : validation en deux temps (ex. AUSTRAL : Aymen puis Emmanuel)
+        var dir = x.dir || "la direction";
+        if (x.statut === "En attente" && n1.statut === "Acceptée") { st = "mid"; lib = "Validée par " + n1.prenom + " · en attente " + de(dir); }
+        else if (x.statut === "En attente") lib = "En attente " + de(n1.prenom);
+        else if (x.statut === "Refusée") lib = "Refusée par " + (n1.statut === "Refusée" ? n1.prenom : dir);
+      }
       it.appendChild(el("div", "t", String(x.periodes).replace(/ ; /g, " · ")));
-      var s = el("div"); s.appendChild(el("span", "st " + st, x.statut)); it.appendChild(s);
+      var s = el("div"); s.appendChild(el("span", "st " + st, lib)); it.appendChild(s);
+      if (n1 && n1.statut !== "Refusée") {
+        var e = el("div", "etapes"), un = n1.statut === "Acceptée", deux = x.statut === "Acceptée";
+        e.appendChild(el("i", un ? "on" : "")); e.appendChild(document.createTextNode(n1.prenom));
+        e.appendChild(el("i", deux ? "on" : x.statut === "Refusée" ? "non" : "")); e.appendChild(document.createTextNode(x.dir || "Direction"));
+        it.appendChild(e);
+      }
       it.appendChild(el("div", "d", x.motif + " · " + nb(Number(x.jours) || 0) + unite(x.unite === "ouvrables", Number(x.jours) || 0) + (Number(x.sansSolde) ? " dont " + nb(Number(x.sansSolde)) + " sans solde" : "") + " · envoyée le " + String(x.envoyeLe).slice(0, 10) +
-        (x.statut !== "En attente" && x.par ? " · " + x.statut.toLowerCase() + " par " + x.par + " le " + String(x.le).slice(0, 10) : "")));
+        (x.statut !== "En attente" && x.par ? " · " + x.statut.toLowerCase() + " par " + x.par + " le " + String(x.le).slice(0, 10) :
+         n1 && n1.statut === "Acceptée" ? " · validée par " + n1.prenom + " le " + String(n1.le).slice(0, 10) : "")));
       if (x.statut === "Refusée" && x.motifRefus) it.appendChild(el("div", "d", "Motif du refus : " + x.motifRefus));
       L.appendChild(it);
     });
   }
+  function de(p) { return /^[aeiouyhéèêàâîôû]/i.test(String(p)) ? "d'" + p : "de " + p; }   // V3.14 : « d'Aymen », « d'Emmanuel », « de Paul »
 
   /* =====================================================================
      DÉMARRAGE
