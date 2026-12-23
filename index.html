@@ -12,6 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest" id="manifeste">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
+<!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH) : Mes heures, Congés, Arrêt maladie, Profil ; Note de frais et Carte ouvrent l'appli actuelle -->
 <style>
   :root{--fond:#eef0ec;--carte:#fff;--carte2:#f6f7f4;--encre:#18221e;--gris:#55615c;--trait:#d6dcd7;--trait2:#b8c2bc;--fin:#edf0ed;
@@ -166,6 +167,49 @@
   section.ecran > .titre .ico{position:absolute;right:14px;top:50%;transform:translateY(-50%);opacity:.22;pointer-events:none;}
   section.ecran > .titre .sous{display:block;font-size:13.5px;color:rgba(255,255,255,.9);font-weight:500;margin-top:2px;padding-right:56px;}
   #heures,#jour{--band:var(--h);} #conges{--band:var(--cj);} #arret,#arret-ok{--band:var(--err-v);}
+  /* V3.15 — Pointer un chantier (salariés « Chantier ») */
+  :root{--pt:#2f5d3a;--pt2:#3f8a52;--pt-c:#eef6ef;--pt-t:#b9d6bf;--pt-f:#24482d;--pa:#2b4a7a;--pa-c:#eef2f8;--pa-t:#b9c7dc;}
+  #pointer,#pt-ville,#pt-releve{--band:var(--pt);} #pt-depart{--band:var(--pt);}
+  .g-pt{background:var(--pt);padding:20px 18px;}
+  .b-pt{background:var(--pt);border-color:var(--pt);color:#fff;} .b-pt2{background:#fff;border:1.5px solid var(--pt);color:var(--pt);}
+  .pt-gros{width:100%;border-radius:16px;font-size:19px;padding:18px;display:flex;align-items:center;justify-content:center;gap:12px;min-height:64px;}
+  .pt-fini{width:100%;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:17px;}
+  .pt-fini small{font-size:13px;font-weight:500;color:var(--gris);}
+  .pt-encours{background:var(--pt-c);border:1.5px solid var(--pt-t);border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;}
+  .pt-encours .pt-pt{width:12px;height:12px;border-radius:50%;background:var(--pt2);margin-top:7px;flex:none;box-shadow:0 0 0 5px rgba(63,138,82,.2);}
+  .pt-encours b.ch{font-size:18px;line-height:1.2;display:block;} .pt-encours .ouv{color:var(--pt-f);font-weight:600;font-size:15px;display:block;}
+  .pt-encours.gris{background:#f2f3f1;border-color:var(--trait);} .pt-encours.gris .pt-pt{background:#999;box-shadow:none;}
+  .pt-l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--fin);}
+  .pt-l:first-of-type{border-top:0;} .pt-l b{font-size:15px;display:block;} .pt-l .d{font-weight:700;white-space:nowrap;} .pt-l .d.en{color:var(--pt2);}
+  .pt-code{display:flex;gap:8px;} .pt-code input{flex:1;font-size:17px;}
+  .pt-lien{background:none;border:0;color:var(--pt);text-decoration:underline;font-weight:600;font-size:14px;padding:6px;min-height:0;align-self:center;}
+  .pt-bandeau{background:var(--al-c);color:var(--al);border:0;border-radius:12px;padding:11px 14px;font-weight:600;font-size:14px;text-align:left;width:100%;}
+  .pt-refus{background:var(--err-c);color:var(--err);border-radius:12px;padding:11px 14px;font-size:14px;}
+  .pt-sug{display:block;width:100%;text-align:left;background:#fff;color:var(--encre);border:1px solid var(--trait);border-radius:10px;padding:12px 14px;font-weight:600;margin-top:6px;}
+  .pt-cam{position:fixed;inset:0;background:#000;z-index:90;display:flex;flex-direction:column;}
+  .pt-cam video{flex:1;width:100%;height:100%;object-fit:cover;min-height:0;}
+  .pt-cam .vise{position:absolute;left:50%;top:44%;width:250px;height:250px;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 2000px rgba(0,0,0,.45);border:3px solid rgba(255,255,255,.9);pointer-events:none;}
+  .pt-cam .bas{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;background:linear-gradient(transparent,rgba(0,0,0,.7));}
+  .pt-cam .bas p{color:#fff;text-align:center;margin:0 0 4px;font-weight:600;}
+  .pt-cam .bas button{background:rgba(255,255,255,.95);color:var(--encre);border:0;}
+  .pt-q{display:flex;flex-direction:column;gap:14px;padding-top:30px;}
+  .pt-q h1{font-size:25px;line-height:1.2;text-align:center;}
+  .pt-rond{width:72px;height:72px;border-radius:50%;background:var(--pt-c);display:flex;align-items:center;justify-content:center;margin:0 auto;}
+  .pt-total{display:flex;flex-direction:column;align-items:center;gap:2px;} .pt-total b{font-size:42px;color:var(--pt);line-height:1.1;}
+  .pt-jr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--fin);}
+  .pt-jr .t{font-weight:800;font-size:16px;white-space:nowrap;} .pt-jr .x{font-size:13px;color:var(--gris);}
+  .pt-jr.pa .t{color:var(--pa);font-weight:700;} .pt-jr .corr{background:none;border:0;color:var(--pa);text-decoration:underline;font-weight:700;font-size:14px;padding:4px;min-height:0;}
+  .pt-modif{display:inline-block;font-size:11px;font-weight:800;background:#fff3c4;color:#6b5200;border-radius:99px;padding:2px 8px;margin-left:4px;}
+  .pt-voile{position:fixed;inset:0;background:rgba(15,20,18,.45);z-index:80;}
+  .pt-feuille{position:fixed;left:0;right:0;bottom:0;z-index:81;background:#fff;border-radius:22px 22px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;max-width:560px;margin:0 auto;}
+  .pt-feuille .poi{width:44px;height:5px;border-radius:9px;background:var(--trait);margin:0 auto 4px;}
+  .pt-chips{display:flex;gap:8px;flex-wrap:wrap;} .pt-chips button{border:1.5px solid var(--pa-t);border-radius:99px;padding:7px 13px;font-weight:700;font-size:14px;color:var(--pa);background:#fff;min-height:38px;}
+  .pt-chips button.on{background:var(--pa);color:#fff;border-color:var(--pa);}
+  .pt-sel{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .pt-pick{border:1.5px solid var(--trait);border-radius:14px;padding:10px;text-align:center;} .pt-pick .l{font-size:13px;font-weight:700;color:var(--gris);}
+  .pt-pick .row{display:flex;align-items:center;justify-content:space-between;margin-top:6px;}
+  .pt-pick button{width:40px;height:40px;min-height:40px;padding:0;border-radius:11px;background:var(--pa-c);color:var(--pa);border:0;font-size:24px;}
+  .pt-pick .v{font-size:26px;font-weight:800;color:var(--pa);}
   #ndf,#trajet,#frais{--band:var(--nf);} #carte{--band:var(--cb);} #acompte{--band:var(--ac);} #profil{--band:#2f3d37;}
   #conges .bandeau-cj{display:none;}
   /* V3.13 — congés : formulaire ouvert par « Nouvelle demande de congés » */
@@ -282,6 +326,10 @@
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
       <span><b>Mes heures</b><small id="go-heures-t">Ma journée à confirmer</small></span>
     </button>
+    <button type="button" class="gros g-pt" id="go-pointer" data-go="pointer" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"></path><path d="M7 12h10"></path></svg>
+      <span><b>Pointer un chantier</b><small id="go-pointer-t">Je scanne la fiche de tâche</small></span>
+    </button>
     <button type="button" class="gros g-cj" id="go-conges" data-go="conges" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
       <span><b>Demande de congés</b><small>Congés payés, RTT, récupération…</small></span>
@@ -346,6 +394,65 @@
     <p class="note err" id="j-msg"></p>
     <button type="button" class="b-h gros-b" id="j-ok">Enregistrer</button>
     <p class="pied">Le bureau voit la correction et peut la reprendre</p>
+  </section>
+
+  <!-- ================= V3.15 — POINTER UN CHANTIER ================= -->
+  <section class="ecran" id="pointer" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><h1>Pointer un chantier</h1></div>
+    <div class="ok-envoi" id="pt-ok" hidden></div>
+    <button type="button" class="pt-bandeau" id="pt-aenv" hidden></button>
+    <div class="pt-refus" id="pt-refus" hidden></div>
+    <button type="button" class="b-pt pt-gros" id="pt-scan"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"></path><path d="M7 12h10"></path></svg><span id="pt-scan-t">Scanner un chantier</span></button>
+    <button type="button" class="pt-lien" id="pt-taper">Pas d'appareil photo ? Taper le code de la fiche</button>
+    <div class="panneau" id="pt-saisie" hidden>
+      <label class="lib" for="pt-code">Code imprimé sous le QR code (GRXT-…)</label>
+      <div class="pt-code"><input id="pt-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="GRXT-…"><button type="button" class="b-pt" id="pt-code-ok">OK</button></div>
+    </div>
+    <span class="lib" id="pt-encours-l" hidden>En cours</span>
+    <div class="pt-encours" id="pt-encours" hidden></div>
+    <button type="button" class="b-pt2 pt-fini" id="pt-fini" hidden>J'ai fini ce chantier<small>et je n'ai pas d'autre QR code à scanner</small></button>
+    <div class="panneau" id="pt-jour" hidden></div>
+    <p class="note err" id="pt-msg"></p>
+    <p class="pied">Les heures partent à votre chef dans Gerexia après le relevé du soir.</p>
+  </section>
+
+  <section class="ecran" id="pt-ville" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div><h1>Nouveau chantier</h1><span class="sous">Une seule fois pour ce chantier</span></div></div>
+    <div class="pt-encours"><span class="pt-pt"></span><div><b class="ch" id="pv-ch"></b></div></div>
+    <div class="panneau">
+      <b style="font-size:19px">Dans quelle ville est le chantier ?</b>
+      <p class="note">La ville où vous travaillez, pas celle du client. Personne ne vous la redemandera pour ce chantier.</p>
+      <input id="pv-q" autocomplete="off" placeholder="2 lettres suffisent" aria-label="Ville du chantier">
+      <div id="pv-props"></div>
+    </div>
+    <p class="note err" id="pv-msg"></p>
+    <button type="button" class="pt-lien" id="pv-inconnue">Je ne sais pas : le bureau la complétera</button>
+  </section>
+
+  <section class="ecran" id="pt-depart" hidden>
+    <div class="pt-q">
+      <div class="pt-rond"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#2f5d3a" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></div>
+      <h1>À quelle heure avez-vous quitté le chantier ?</h1>
+      <div class="pt-encours gris"><span class="pt-pt"></span><div><span class="lib" id="pd-jour"></span><b class="ch" id="pd-ch"></b><span class="ouv" id="pd-ouv"></span><span class="note" id="pd-deb"></span></div></div>
+      <button type="button" class="b-pt pt-gros" id="pd-hab">17h00</button>
+      <button type="button" class="b-pt2 pt-gros" style="font-size:18px" id="pd-autre">Une autre heure</button>
+      <div class="panneau" id="pd-saisie" hidden>
+        <label class="lib" for="pd-h">Heure de départ du chantier</label>
+        <div class="pt-code"><input type="time" id="pd-h" step="300"><button type="button" class="b-pt" id="pd-ok">Valider</button></div>
+      </div>
+      <p class="note err" id="pd-msg"></p>
+      <p class="note" style="text-align:center">Une réponse et vous retrouvez l'appli.</p>
+      <button type="button" class="pt-lien" style="color:var(--err-v)" id="pd-arret">Envoyer un arrêt maladie</button>
+    </div>
+  </section>
+
+  <section class="ecran" id="pt-releve" hidden>
+    <div class="titre"><button type="button" class="retour" data-accueil aria-label="Retour à l'accueil"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div><h1>Ma journée</h1><span class="sous" id="pr-sous"></span></div></div>
+    <div class="panneau pt-total"><span class="lib">Heures de la journée</span><b id="pr-total"></b></div>
+    <div id="pr-liste"></div>
+    <p class="note err" id="pr-msg"></p>
+    <button type="button" class="b-pt pt-gros" id="pr-ok">C'est bon, envoyer</button>
+    <p class="note" style="text-align:center">Envoyé à votre chef dans Gerexia, à valider.<br>Après l'envoi, seule une correction par votre chef est possible.</p>
   </section>
 
   <!-- ================= ARRÊT MALADIE ================= -->
@@ -557,12 +664,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.14"></script>
-<script src="app.js?v=3.14"></script>
+<script src="config.js?v=3.15"></script>
+<script src="app.js?v=3.15"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.14';
+  var V = '3.15';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

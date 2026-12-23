@@ -1,5 +1,8 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.15 du 23/12/2026 : « Pointer un chantier » pour les salariés « Chantier » (productifs) : scan du QR code de la fiche de tâche
+                          Gerexia (appareil photo, ou code tapé), « J'ai fini », relevé du soir (pause du midi habituelle retirée,
+                          corrigeable) envoyé à Gerexia « à valider » ; « J'ai fini » oublié : heure de départ demandée à l'ouverture.
    V3.14 du 23/12/2026 : congés validés en deux temps (ex. AUSTRAL : Aymen puis Emmanuel) : « Mes demandes » montre l'étape en cours.
    V3.13 du 22/12/2026 : ouverture plus rapide (« Mes heures » demandé en même temps que l'accueil, sans attendre sa réponse) ;
                           envois longs (note, frais avec photo, ticket, arrêt, congés, acompte, profil…) : fenêtre bloquante avec barre et pourcentage,
@@ -17,7 +20,7 @@
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
    ===================================================================== */
-window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -58,8 +61,11 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
   }
 
   /* ---------- écrans (le bouton « retour » du téléphone revient en arrière) ---------- */
-  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais", "acompte"], ECRAN = "";
+  var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais", "acompte",
+                "pointer", "pt-ville", "pt-depart", "pt-releve"], ECRAN = "";   // V3.15
+  var PT_BLOQUE = false;   // V3.15 : « J'ai fini » oublié un jour précédent → seule la question de l'heure de départ (et l'arrêt maladie)
   function montrer(id) {
+    if (PT_BLOQUE && ["pt-depart", "pt-releve", "arret", "arret-ok", "ecran-cle"].indexOf(id) < 0) id = "pt-depart";
     ECRANS.forEach(function (e) { $(e).hidden = e !== id; });
     ECRAN = id; window.scrollTo(0, 0);
     if (id === "conges") setTimeout(tailleSig, 0);
@@ -77,8 +83,14 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
     if (id === "carte") preparerCarte();
     if (id === "acompte") preparerAcompte();   // V3.12
     if (id === "ndf") { afficherNote(); chargerNdf(afficherNote); }
+    if (id === "pointer") { afficherPt(); chargerPt(); }   // V3.15
   }
   window.addEventListener("popstate", function (ev) { if (ENVOI) { try { history.pushState({e: ECRAN}, ""); } catch (e) {} return; }   // V3.13 : pas de retour pendant un envoi
+    if (CAM_POP) { var txt = CAM_POP; CAM_POP = null; if (typeof txt === "function") txt(); return; }   // V3.15 : appareil photo fermé par l'appli (QR lu, Annuler…)
+    if (CAM) { fermerCamera(); if (ev.state && ev.state.e === ECRAN) return; }   // V3.15 : « retour » du téléphone ferme l'appareil photo
+    if (FEUILLE) { fermerFeuille(); if (ev.state && ev.state.e === ECRAN) return; }
+    if (ev.state && (ev.state.e === "pt-ville" || ev.state.e === "pt-releve") && !(ev.state.e === "pt-releve" ? PR : VILLE)) { entrer("pointer"); montrer("pointer"); return; }
+    if (REVENIR_PT) { REVENIR_PT = false; if (!ev.state || ev.state.e !== "pointer") { try { history.replaceState({e: "pointer"}, ""); } catch (e) {} } entrer("pointer"); montrer("pointer"); return; }
     var id = (ev.state && ev.state.e) || "accueil"; if (id === "jour" && !EDIT) id = "heures"; if ((id === "trajet" || id === "frais") && !N) id = "ndf"; entrer(id); montrer(id); });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest && ev.target.closest("[data-go],[data-retour],[data-accueil],[data-ext]");
@@ -187,6 +199,7 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
     if (ACC.logo) { $("logo").src = ACC.logo; $("logo").hidden = false; }
     $("go-heures").hidden = !a.heures; $("go-conges").hidden = !a.conges; $("go-arret").hidden = !a.arret;
     $("go-ndf").hidden = !a.ndf; $("go-carte").hidden = !a.carte; $("go-acompte").hidden = !a.acompte; $("pf-veh").hidden = !a.ndf;
+    majTuilePt();   // V3.15
     if (!a.heures && !a.conges && !a.ndf && !a.carte && !a.arret) msg("acc-msg", "Aucun accès pour le moment : contactez Alexandre.", "err");
     majOubli();
     montrerInstall();
@@ -197,11 +210,11 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
   function decorerTitres() {
     var s = ACC && ACC.salarie; if (!s) return;
     var soc = s.societeNom || s.societe, cja = ($("cj-a") && $("cj-a").textContent) || "";
-    var SOUS = {heures: s.prenom + " · " + soc, jour: s.prenom + " · " + soc, conges: cja ? cap(cja) : "",
+    var SOUS = {heures: s.prenom + " · " + soc, jour: s.prenom + " · " + soc, pointer: s.prenom + " · " + soc, conges: cja ? cap(cja) : "",
                 arret: ACC.arret && ACC.arret.destinataires && ACC.arret.destinataires.length ? "Envoyé à " + ACC.arret.destinataires.join(", ") : "",
                 trajet: "Véhicule personnel", frais: "Avec justificatif", profil: soc,
                 acompte: ACC.acompte ? (ACC.acompte.direct ? "Acceptée tout de suite (responsable)" : ACC.acompte.responsable ? "Envoyée à " + ACC.acompte.responsable : "") : ""};
-    var ICO = {heures: "go-heures", jour: "go-heures", conges: "go-conges", arret: "go-arret", "arret-ok": "go-arret", ndf: "go-ndf", trajet: "go-ndf", frais: "go-ndf", carte: "go-carte", profil: "", acompte: "go-acompte"};
+    var ICO = {pointer: "go-pointer", heures: "go-heures", jour: "go-heures", conges: "go-conges", arret: "go-arret", "arret-ok": "go-arret", ndf: "go-ndf", trajet: "go-ndf", frais: "go-ndf", carte: "go-carte", profil: "", acompte: "go-acompte"};
     Object.keys(ICO).forEach(function (id) {
       var t = document.querySelector("#" + id + " > .titre"); if (!t) return;
       var h1 = t.querySelector("h1"); if (!h1) return;
@@ -255,6 +268,7 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
   function jourDe(d, X) { X = X || HS; return X && (X.jours || []).filter(function (x) { return x.date === d; })[0]; }
   /** Réponse du serveur des heures : semaine en cours gardée sur le téléphone ; la liste des oublis vaut pour toutes. */
   function recevoir(s) {
+    if (s && s.chantier !== undefined) activerPt(!!s.chantier);   // V3.15 : salarié « Chantier » → tuile « Pointer un chantier »
     garderSem(s); s = appliquerFile(s);
     if (s.lundi === lundiDe(s.aujourdhui || ajd())) { HC = s; ecrire(K("heures"), JSON.stringify(s)); }
     else if (HC && s.aConfirmer) HC.aConfirmer = s.aConfirmer;
@@ -478,14 +492,16 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
     $("j-tk-l").hidden = !(HS.options && HS.options.tickets); $("j-tk").checked = !!EDIT.tk;
     $("j-mot").value = EDIT.mot; msg("j-msg", "");
     $("j-ajout").dataset.ouvert = "1";
+    EDIT.pt = !!J.pt;   // V3.15 : journée pointée sur des chantiers : heures et chantiers viennent des pointages
     majChantiersEdit(); majCompteur();
+    if (EDIT.pt) { R.innerHTML = ""; $("j-hab").textContent = "D'après vos pointages : seul votre chef peut corriger ces heures."; $("j-ajout").innerHTML = ""; $("j-ch").querySelectorAll("button").forEach(function (b) { b.hidden = true; }); }
     aller("jour");
   }
   function majChantiersEdit() { dessinerChips($("j-ch"), EDIT.ch, majChantiersEdit); dessinerAjout($("j-ajout"), EDIT.ch, majChantiersEdit, false); }
   function majCompteur() {
     $("j-h").textContent = hTxt(EDIT.h); $("j-hm").textContent = hmTxt(EDIT.h);
     $("j-ok").textContent = "Enregistrer " + hTxt(EDIT.h);
-    $("j-moins").disabled = EDIT.h <= 0; $("j-plus").disabled = EDIT.h >= 16;
+    $("j-moins").disabled = EDIT.h <= 0 || EDIT.pt; $("j-plus").disabled = EDIT.h >= 16 || EDIT.pt;
     $("j-racc").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", Number(b.dataset.v) === EDIT.h); });
     var a = (HS && HS.alerte) || 11; $("j-11").hidden = EDIT.h <= a; $("j-11").textContent = "Plus de " + a + " h : le bureau sera prévenu.";
   }
@@ -543,10 +559,11 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
   function viderFile() {
     var F = file(); if (!F.length || VIDAGE || !CLE || !ACC) return;
     var x = F[0]; VIDAGE = true;
-    var p = x.svc === "h" ? apiH("confirmer", x.d) : api(x.a, x.d);
-    function retirer() { ecrireFile(file().filter(function (y) { return !(y.svc === x.svc && (x.svc === "h" ? y.d.date === x.d.date && y.le === x.le : y.d.jeton === x.d.jeton)); })); }
+    var p = x.svc === "h" ? apiH("confirmer", x.d) : x.svc === "pt" ? apiH(x.a, x.d) : api(x.a, x.d);   // V3.15 : pt = pointage gardé sans réseau
+    function retirer() { ecrireFile(file().filter(function (y) { return !(y.svc === x.svc && (x.svc === "h" || x.svc === "pt" ? y.le === x.le && (x.svc === "pt" || y.d.date === x.d.date) : y.d.jeton === x.d.jeton)); })); }
     p.then(function (v) {
       retirer(); VIDAGE = false;
+      if (x.svc === "pt") { recevoirPt(v, false); afficherPt(); toastPt(v && v.simulation ? "✓ TEST : pointage gardé sans réseau vérifié (rien d'enregistré)." : "✓ Pointage gardé sans réseau : envoyé."); viderFile(); return; }
       if (x.svc === "h") { recevoir(v); afficherHeures(); majOubli(); $("h-ok").textContent = "✓ Journée gardée sans réseau : envoyée" + (v.simulation ? " (TEST : rien d'enregistré)." : "."); $("h-ok").hidden = false; }
       else { if (v && !v.simulation && ACC) { ACC.conges = v; ecrire(K("acc"), JSON.stringify(ACC)); } afficherListe(); $("cj-ok").textContent = v && v.simulation ? "✓ TEST : la demande gardée sans réseau est partie au serveur (rien n'a été enregistré)." : "✓ Demande gardée sans réseau : envoyée."; $("cj-ok").hidden = false; }
       viderFile();
@@ -554,6 +571,7 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
       VIDAGE = false;
       if (e.reseau) return;   // toujours pas de réseau : on réessaiera
       retirer();
+      if (x.svc === "pt") { afficherPt(); msg("pt-msg", "Un pointage gardé sans réseau a été refusé : " + e.message, "err"); chargerPt(); viderFile(); return; }
       if (x.svc === "h") { msg("h-msg", "Une journée gardée sans réseau a été refusée (" + frCourt(x.d.date) + ") : " + e.message, "err"); afficherHeures(); majOubli(); }
       else { afficherListe(); msg("cj-msg", "Une demande gardée sans réseau a été refusée : " + e.message, "err"); }
       viderFile();
@@ -1553,6 +1571,337 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
   }
   function de(p) { return /^[aeiouyhéèêàâîôû]/i.test(String(p)) ? "d'" + p : "de " + p; }   // V3.14 : « d'Aymen », « d'Emmanuel », « de Paul »
 
+
+  /* =====================================================================
+     V3.15 — POINTER UN CHANTIER (salariés « Chantier » : scan des fiches de tâches Gerexia)
+     Le serveur des heures lit la fiche dans Gerexia (la clé Gerexia ne vient jamais sur le téléphone), garde les pointages
+     et envoie le relevé du soir. Sans réseau : scans, « J'ai fini » et relevé gardés sur le téléphone (file « pt »).
+     ===================================================================== */
+  var CAM_POP = null, REVENIR_PT = false, PT = null, PT_ACTIF = false, PR = null, PAUSE = null, VILLE = null, CAM = null, FEUILLE = null, T_PT = 0, PT_ATT = false;
+  ETAPES.fiche = [[0, "Lecture du QR code"], [30, "Lecture de la fiche dans Gerexia"], [80, "Enregistrement"]];
+  ETAPES.gx = [[0, "Envoi des heures à Gerexia"], [70, "Enregistrement de la journée"]];
+  function hmin(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : -1; }
+  function hhmm(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
+  function hH(t) { return String(t || "").replace(":", "h"); }
+  function maint() { var d = new Date(); return hhmm(d.getHours() * 60 + d.getMinutes()); }
+  function hMin(m) { return hTxt(Math.round(m / 60 * 100) / 100); }
+  function codeDe(t) {   // même règle que le serveur : « GRXT-… », ou l'adresse du QR « …/rh/scan?fiche=GRXT-… »
+    t = String(t || "").trim(); var m = /[?&]fiche=([^&#\s]+)/i.exec(t);
+    if (m) { try { t = decodeURIComponent(m[1]); } catch (e) { t = m[1]; } }
+    m = /GRXT-[A-Za-z0-9_-]{3,80}/i.exec(t); return m ? "GRXT" + m[0].slice(4) : "";
+  }
+  function plageC(t) { if (t === "aucune") return {aucune: true}; var m = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(String(t || "")); return m ? {a: hmin(m[1]), b: hmin(m[2])} : null; }
+  function plageT(p) { return !p ? "" : p.aucune ? "aucune" : hhmm(p.a) + "-" + hhmm(p.b); }
+  function activerPt(oui) {
+    if (oui === PT_ACTIF) return;
+    PT_ACTIF = oui; ecrire(K("ptActif"), oui ? "1" : "0");
+    if (!oui) { PT = null; PT_BLOQUE = false; try { localStorage.removeItem(K("pt")); } catch (e) {} }
+    majTuilePt(); if (oui) chargerPt();
+  }
+  function majTuilePt() {
+    var b = $("go-pointer"); if (!b) return;
+    b.hidden = !(PT_ACTIF && ACC && ACC.heures);
+    var t = "Je scanne la fiche de tâche", e = PT && PT.enCours;
+    if (e) t = "En cours : " + e.chantier + " depuis " + hH(e.debut);
+    else if (PT && PT.aEnvoyer && PT.aEnvoyer.length) t = "Relevé de la journée à envoyer";
+    $("go-pointer-t").textContent = t;
+  }
+  /** Réponse du serveur : état gardé sur le téléphone (sauf en mode test). ouvrir = afficher le relevé s'il y en a un. */
+  function recevoirPt(e, ouvrir) {
+    if (!e) return;
+    if (ouvrir) { msg("pt-msg", ""); $("pt-saisie").hidden = true; $("pt-taper").hidden = false; }
+    PT = e; if (!e.simulation) ecrire(K("pt"), JSON.stringify(e));
+    activerPt(true); majTuilePt();
+    if (e.aFinir) bloquerPt(); else if (PT_BLOQUE) { PT_BLOQUE = false; if (ECRAN === "pt-depart" && !e.releve) { try { history.replaceState({e: "pointer"}, ""); } catch (x) {} entrer("pointer"); montrer("pointer"); } }
+    if (ECRAN === "pointer") afficherPt();
+    if (ouvrir && e.releve && e.releve.termine && !e.releve.envoye) ouvrirReleve(e.releve);
+    else if (ouvrir && e.villeAsk) ouvrirVille(e.villeAsk);
+  }
+  var PT_EN = false;
+  function chargerPt() {
+    if (!ACC || !ACC.heures || !PT_ACTIF || PT_EN) return;
+    PT_EN = true;
+    apiH("ptEtat", {}).then(function (e) { PT_EN = false; recevoirPt(e, false); }, function (e) {
+      PT_EN = false; if (e.reseau) return;
+      if (/n'est pas ouvert pour votre profil/.test(e.message)) activerPt(false);
+      else if (ECRAN === "pointer") msg("pt-msg", e.message, "err");
+    });
+  }
+  /** Pointages gardés sans réseau : appliqués à l'affichage en attendant le serveur. */
+  function filePt() { return file().filter(function (x) { return x.svc === "pt"; }); }
+  function etatAffiche() {
+    var E = PT ? JSON.parse(JSON.stringify(PT)) : {enCours: null, jour: [], aEnvoyer: [], refus: []}, a = ajd();
+    filePt().forEach(function (x) {
+      if (x.a === "ptScan" && x.d.date === a) {
+        if (E.enCours) { E.jour.forEach(function (j) { if (j.id === E.enCours.id) j.fin = x.d.heure; }); }
+        E.enCours = {id: x.le, fiche: x.d.code, chantier: "Fiche " + x.d.code, ouvrage: "", tache: "", debut: x.d.heure, attente: true};
+        E.jour = (E.jour || []).concat([E.enCours]);
+      }
+      if (x.a === "ptFin" && x.d.date === a && E.enCours) { var id = E.enCours.id; E.jour.forEach(function (j) { if (j.id === id) j.fin = x.d.heure; }); E.enCours = null; }
+    });
+    return E;
+  }
+  function toastPt(t, att) { var o = $("pt-ok"); o.className = "ok-envoi toast" + (att ? " att" : ""); o.textContent = t; o.hidden = false; clearTimeout(T_PT); T_PT = setTimeout(function () { o.hidden = true; }, att ? 7000 : 5000); }
+  function afficherPt() {
+    var E = etatAffiche(), e = E.enCours, a = ajd();
+    $("pt-scan-t").textContent = e ? "Scanner un autre chantier" : "Scanner un chantier";
+    $("pt-encours-l").hidden = $("pt-encours").hidden = $("pt-fini").hidden = !e;
+    var C = $("pt-encours"); C.innerHTML = "";
+    if (e) {
+      C.appendChild(el("span", "pt-pt")); var d = el("div");
+      d.appendChild(el("b", "ch", e.chantier)); if (e.ouvrage || e.tache) d.appendChild(el("span", "ouv", [e.ouvrage, e.tache].filter(String).join(" · ")));
+      d.appendChild(el("span", "note", "Depuis " + e.debut + (e.attente ? " · attend le réseau" : ""))); C.appendChild(d);
+    }
+    var J = $("pt-jour"); J.innerHTML = ""; J.hidden = !(E.jour || []).length;
+    if (!J.hidden) {
+      J.appendChild(el("span", "lib", "Aujourd'hui, " + nomJour(a) + " " + frCourt(a)));
+      E.jour.forEach(function (x) {
+        var l = el("div", "pt-l"), g = el("div"); g.appendChild(el("b", "", x.chantier));
+        g.appendChild(el("span", "note", [x.tache, x.debut + (x.fin ? " → " + x.fin : "")].filter(String).join(" · ")));
+        l.appendChild(g); l.appendChild(el("span", "d" + (x.fin ? "" : " en"), x.fin ? hMin(hmin(x.fin) - hmin(x.debut)) : "en cours")); J.appendChild(l);
+      });
+    }
+    var AE = (E.aEnvoyer || []).filter(function (d) { return !(d === a && e); }), B = $("pt-aenv");
+    B.hidden = !AE.length;
+    if (AE.length) { B.textContent = "Relevé du " + nomJour(AE[0]) + " " + frCourt(AE[0]) + " à vérifier et envoyer — touchez ici"; B.dataset.date = AE[0]; }
+    var RF = $("pt-refus"); RF.innerHTML = ""; RF.hidden = !(E.refus || []).length;
+    (E.refus || []).slice(0, 3).forEach(function (x) { RF.appendChild(el("div", "", "Refusé par Gerexia — " + nomJour(x.date) + " " + frCourt(x.date) + ", " + x.chantier + " : " + (x.message || "") + " Prévenez votre chef.")); });
+    if (E.enAttente && !PT_ATT) { PT_ATT = true; toastPt("Gerexia ne répond pas pour le moment : vos heures sont gardées et repartiront toutes seules.", true); }
+    majTuilePt();
+  }
+  $("pt-aenv").addEventListener("click", function () {
+    var d = this.dataset.date; if (!d) return; msg("pt-msg", "Chargement du relevé…");
+    apiH("ptReleve", {date: d}).then(function (R) { msg("pt-msg", ""); ouvrirReleve(R); }, function (e) { msg("pt-msg", e.reseau ? "Pas de réseau : le relevé s'affichera au retour du réseau." : e.message, "err"); });
+  });
+
+  /* ----- scan : appareil photo (BarcodeDetector, sinon jsQR) ou code tapé ----- */
+  $("pt-taper").addEventListener("click", function () { $("pt-saisie").hidden = false; $("pt-taper").hidden = true; $("pt-code").focus(); });
+  $("pt-code-ok").addEventListener("click", function () { envoyerScan($("pt-code").value); });
+  $("pt-code").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); envoyerScan($("pt-code").value); } });
+  $("pt-scan").addEventListener("click", ouvrirCamera);
+  var JSQR = null;
+  function chargerJsqr() {
+    if (window.jsQR) return Promise.resolve(window.jsQR);
+    if (JSQR) return JSQR;
+    JSQR = new Promise(function (ok, ko) { var sc = document.createElement("script"); sc.src = "jsqr.js?v=" + window.APP_VERSION; sc.onload = function () { window.jsQR ? ok(window.jsQR) : ko(); }; sc.onerror = function () { JSQR = null; ko(); }; document.head.appendChild(sc); });
+    return JSQR;
+  }
+  function ouvrirCamera() {
+    msg("pt-msg", "");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("pt-taper").click(); msg("pt-msg", "Pas d'appareil photo ici : tapez le code imprimé sous le QR code."); return; }
+    var box = el("div", "pt-cam"), v = el("video"), vise = el("div", "vise"), bas = el("div", "bas"), an = el("button", "", "Annuler"), tp = el("button", "", "Taper le code de la fiche");
+    v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.muted = true; an.type = tp.type = "button";
+    bas.appendChild(el("p", "", "Visez le QR code de la fiche de tâche")); bas.appendChild(tp); bas.appendChild(an);
+    box.appendChild(v); box.appendChild(vise); box.appendChild(bas); document.body.appendChild(box);
+    CAM = {box: box, v: v, flux: null, fin: false};
+    try { history.pushState({e: ECRAN, cam: 1}, ""); } catch (e) {}
+    an.addEventListener("click", function () { quitterCamera(); });
+    tp.addEventListener("click", function () { quitterCamera(function () { $("pt-taper").click(); }); });
+    navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false}).then(function (flux) {
+      if (!CAM || CAM.fin) { flux.getTracks().forEach(function (t) { t.stop(); }); return; }
+      CAM.flux = flux; v.srcObject = flux; var p = v.play(); if (p && p.catch) p.catch(function () {});
+      lireQr();
+    }, function () { quitterCamera(); msg("pt-msg", "Appareil photo refusé : autorisez-le dans les réglages du navigateur, ou tapez le code imprimé sous le QR code.", "err"); $("pt-taper").click(); });
+  }
+  /** Ferme l'appareil photo tout de suite, retire son étape de l'historique, puis lance « ensuite » (une fois l'historique à jour). */
+  function quitterCamera(ensuite) { if (!CAM) { if (ensuite) ensuite(); return; } fermerCamera(); CAM_POP = ensuite || function () {}; history.back(); }
+  function fermerCamera() {
+    if (!CAM) return; CAM.fin = true;
+    if (CAM.flux) CAM.flux.getTracks().forEach(function (t) { t.stop(); });
+    if (CAM.box.parentNode) CAM.box.parentNode.removeChild(CAM.box); CAM = null;
+  }
+  function lireQr() {
+    var cam = CAM; if (!cam) return;
+    var trouve = function (txt) { if (!CAM || CAM !== cam || cam.fin) return; try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {} quitterCamera(function () { envoyerScan(txt); }); };
+    if ("BarcodeDetector" in window) {
+      var det; try { det = new window.BarcodeDetector({formats: ["qr_code"]}); } catch (e) { det = null; }
+      if (det) {
+        var tour = function () { if (!CAM || CAM !== cam || cam.fin) return; if (cam.v.readyState < 2) return setTimeout(tour, 200);
+          det.detect(cam.v).then(function (L) { if (L && L.length && L[0].rawValue) trouve(L[0].rawValue); else setTimeout(tour, 250); }, function () { setTimeout(tour, 400); }); };
+        return tour();
+      }
+    }
+    chargerJsqr().then(function (jsQR) {
+      var cv = document.createElement("canvas"), cx = cv.getContext("2d", {willReadFrequently: true});
+      var tour = function () {
+        if (!CAM || CAM !== cam || cam.fin) return;
+        var w = cam.v.videoWidth, h = cam.v.videoHeight; if (!w || !h) return setTimeout(tour, 200);
+        var k = Math.min(1, 640 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        cx.drawImage(cam.v, 0, 0, cv.width, cv.height);
+        var r = null; try { var im = cx.getImageData(0, 0, cv.width, cv.height); r = jsQR(im.data, im.width, im.height, {inversionAttempts: "dontInvert"}); } catch (e) {}
+        if (r && r.data) trouve(r.data); else setTimeout(tour, 250);
+      };
+      tour();
+    }, function () { quitterCamera(); msg("pt-msg", "Lecture du QR code impossible sur ce téléphone : tapez le code imprimé sous le QR code.", "err"); $("pt-taper").click(); });
+  }
+  function envoyerScan(txt) {
+    var code = codeDe(txt);
+    if (!code) { msg("pt-msg", "Ce n'est pas un QR code de fiche de tâche Gerexia (le code commence par GRXT-).", "err"); return; }
+    msg("pt-msg", ""); $("pt-code").value = ""; $("pt-saisie").hidden = true; $("pt-taper").hidden = false;
+    var d = {code: code, jeton: nouveauJeton(), simulation: SIMULATION};
+    if (navigator.onLine === false) return garderPt("ptScan", d);
+    envoiAvec({titre: "Lecture de la fiche…", sous: code, duree: 3, etapes: "fiche", couleur: "var(--pt)"}, function () { return apiH("ptScan", d); }).then(function (e) {
+      recevoirPt(e, true);
+      toastPt(e.deja ? "Vous êtes déjà sur cette fiche : rien ne change." : (e.simulation ? "✓ TEST : " : "✓ ") + "Pointé sur " + (e.enCours ? e.enCours.chantier + " depuis " + hH(e.enCours.debut) : "la fiche") + (e.simulation ? " (rien d'enregistré)." : "."));
+    }, function (e) { if (e.reseau) return garderPt("ptScan", d); msg("pt-msg", e.message, "err"); if (/Indiquez d'abord/.test(e.message)) chargerPt(); });
+  }
+  /** Sans réseau : l'action est gardée avec son heure et partira toute seule au retour du réseau. */
+  function garderPt(a, d) {
+    d.date = d.date || ajd(); d.heure = d.heure || maint();
+    var F = file(); F.push({svc: "pt", a: a, d: d, le: new Date().toISOString() + Math.random().toString(36).slice(2, 6)}); ecrireFile(F);
+    afficherPt(); majTuilePt();
+    toastPt("📵 Pas de réseau : " + (a === "ptScan" ? "pointage gardé (" + d.heure + ")" : a === "ptFin" ? "fin gardée (" + d.heure + ")" : "relevé gardé") + " sur le téléphone. Il partira tout seul au retour du réseau.", true);
+  }
+  $("pt-fini").addEventListener("click", function () {
+    var b = this, d = {simulation: SIMULATION};
+    if (navigator.onLine === false) return garderPt("ptFin", d);
+    b.disabled = true;
+    apiH("ptFin", d).then(function (e) { b.disabled = false; recevoirPt(e, true); }, function (e) { b.disabled = false; if (e.reseau) return garderPt("ptFin", d); msg("pt-msg", e.message, "err"); });
+  });
+
+  /* ----- ville du chantier (une seule fois par chantier) ----- */
+  var T_VILLE = 0, NUM_V = 0;
+  function ouvrirVille(v) { VILLE = v; $("pv-ch").textContent = v.chantier || v.code; $("pv-q").value = ""; $("pv-props").innerHTML = ""; msg("pv-msg", ""); aller("pt-ville"); setTimeout(function () { $("pv-q").focus(); }, 100); }
+  $("pv-q").addEventListener("input", function () {
+    var q = this.value.trim(), n = ++NUM_V; clearTimeout(T_VILLE);
+    if (q.length < 2) { $("pv-props").innerHTML = ""; return; }
+    T_VILLE = setTimeout(function () {
+      apiH("ptVilles", {q: q}).then(function (L) {
+        if (n !== NUM_V) return; var P = $("pv-props"); P.innerHTML = "";
+        if (!L.length) P.appendChild(el("p", "note", "Aucune ville trouvée."));
+        L.slice(0, 6).forEach(function (v) { var b = el("button", "pt-sug", v.nom + (v.cp ? " (" + v.cp + ")" : "")); b.type = "button"; b.addEventListener("click", function () { choisirVille(v, false); }); P.appendChild(b); });
+      }, function (e) { if (n === NUM_V) msg("pv-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
+    }, 300);
+  });
+  $("pv-inconnue").addEventListener("click", function () { choisirVille(null, true); });
+  function choisirVille(v, inconnue) {
+    if (!VILLE) return;
+    var d = {code: VILLE.code, chantier: VILLE.chantier, ville: v, inconnue: inconnue, simulation: SIMULATION};
+    msg("pv-msg", "Enregistrement…");
+    apiH("ptVille", d).then(function (e) { VILLE = null; msg("pv-msg", ""); PT = e; if (!e.simulation) ecrire(K("pt"), JSON.stringify(e)); history.back(); toastPt(inconnue ? "Merci : le bureau complétera la ville." : "✓ Ville enregistrée : " + v.nom + "."); },
+      function (e) { msg("pv-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
+  }
+
+  /* ----- « J'ai fini » oublié : heure de départ (écran bloquant) ----- */
+  function bloquerPt() {
+    PT_BLOQUE = true; var x = PT && PT.aFinir; if (!x) return;
+    $("pd-jour").textContent = cap(nomJour(x.date)) + " " + frCourt(x.date); $("pd-ch").textContent = x.chantier;
+    $("pd-ouv").textContent = [x.ouvrage, x.tache].filter(String).join(" · "); $("pd-deb").textContent = "Arrivé à " + hH(x.debut);
+    var hab = PT.departHabituel || "17:00"; $("pd-hab").textContent = hH(hab); $("pd-hab").hidden = hmin(hab) <= hmin(x.debut);
+    $("pd-saisie").hidden = true; msg("pd-msg", "");
+    if (ECRAN && ECRAN !== "pt-depart" && ECRAN !== "arret" && ECRAN !== "arret-ok") { try { history.replaceState({e: "pt-depart"}, ""); } catch (e) {} montrer("pt-depart"); }
+  }
+  function finOubliee(h) {
+    var x = PT && PT.aFinir; if (!x) return;
+    if (hmin(h) <= hmin(x.debut)) return msg("pd-msg", "L'heure de départ doit être après l'arrivée (" + hH(x.debut) + ").", "err");
+    msg("pd-msg", "Enregistrement…");
+    apiH("ptFin", {date: x.date, heure: h, simulation: SIMULATION}).then(function (e) {
+      msg("pd-msg", ""); PT_BLOQUE = false; recevoirPt(e, false);
+      if (e.releve && !e.releve.envoye) { try { history.replaceState({e: "accueil"}, ""); } catch (z) {} ECRAN = "accueil"; ouvrirReleve(e.releve); }
+      else { try { history.replaceState({e: "accueil"}, ""); } catch (z) {} montrer("accueil"); afficherAccueil(); }
+    }, function (e) { msg("pd-msg", e.reseau ? "Pas de réseau : réessayez quand le téléphone capte." : e.message, "err"); });
+  }
+  $("pd-hab").addEventListener("click", function () { finOubliee((PT && PT.departHabituel) || "17:00"); });
+  $("pd-autre").addEventListener("click", function () { $("pd-saisie").hidden = false; $("pd-h").focus(); });
+  $("pd-ok").addEventListener("click", function () { var h = $("pd-h").value; if (!/^\d{2}:\d{2}$/.test(h)) return msg("pd-msg", "Indiquez l'heure.", "err"); finOubliee(h); });
+  $("pd-arret").addEventListener("click", function () { aller("arret"); });
+
+  /* ----- relevé de la journée : pause du midi retirée, corrigeable ----- */
+  function morceauxC(p, pause) {
+    var a = hmin(p.debut), b = hmin(p.fin), o = [];
+    if (a < 0 || b <= a) return o;
+    if (!pause || pause.aucune || b <= pause.a || a >= pause.b) o.push([a, b]); else { if (a < pause.a) o.push([a, pause.a]); if (b > pause.b) o.push([pause.b, b]); }
+    return o;
+  }
+  function ouvrirReleve(R) { PR = R; PAUSE = R.pauseChoisie ? plageC(R.pause) : null; msg("pr-msg", ""); dessinerReleve(); if (ECRAN !== "pt-releve") aller("pt-releve"); }
+  function dessinerReleve() {
+    var R = PR, pause = PAUSE || plageC(R.pause) || plageC(R.pauseHab), hab = plageC(R.pauseHab), L = $("pr-liste"), tot = 0, lignes = [], retiree = false;
+    $("pr-sous").textContent = cap(nomJour(R.date)) + " " + frCourt(R.date) + " · à vérifier puis envoyer";
+    var plusieurs = (R.pointages || []).map(function (p) { return p.chantier; }).filter(function (c, i, T) { return T.indexOf(c) === i; }).length > 1;
+    var taches = (R.pointages || []).map(function (p) { return p.fiche; }).filter(function (c, i, T) { return T.indexOf(c) === i; }).length > 1;   // plusieurs fiches : on montre la tâche
+    (R.pointages || []).forEach(function (p) {
+      if (pause && !pause.aucune && hmin(p.debut) < pause.b && hmin(p.fin) > pause.a) retiree = true;
+      morceauxC(p, pause).forEach(function (m) {
+        tot += m[1] - m[0];
+        var moment = pause && !pause.aucune ? (m[0] >= pause.b ? "après-midi" : m[1] <= pause.a ? "matin" : "") : "";
+        lignes.push({t: m[0], deb: hhmm(m[0]), fin: hhmm(m[1]), x: plusieurs ? p.chantier : taches ? (p.tache || p.fiche) : moment, h: m[1] - m[0]});
+      });
+    });
+    lignes.sort(function (a, b) { return a.t - b.t; });
+    L.innerHTML = ""; var P = el("div", "panneau"); P.style.gap = "0";
+    var chs = (R.pointages || []).map(function (p) { return p.chantier; }).filter(function (c, i, T) { return T.indexOf(c) === i; });
+    P.appendChild(el("span", "lib", chs.join(" · ")));
+    var modif = !!PAUSE && plageT(PAUSE) !== R.pauseHab, ligneP = function () {
+      var l = el("div", "pt-jr pa"), c = el("button", "corr", "Corriger"); c.type = "button"; c.addEventListener("click", ouvrirFeuille);
+      if (pause.aucune) { l.appendChild(el("span", "t", "—")); var x0 = el("span", "x", "pas de pause"); if (modif) x0.appendChild(el("span", "pt-modif", "modifiée")); l.appendChild(x0); }
+      else { l.appendChild(el("span", "t", hhmm(pause.a) + " – " + hhmm(pause.b))); var x1 = el("span", "x", modif ? "pause de " + hmTxt((pause.b - pause.a) / 60).replace(/^0 h /, "") : "pause habituelle"); if (modif) x1.appendChild(el("span", "pt-modif", "modifiée")); l.appendChild(x1); }
+      l.appendChild(c); return l;
+    };
+    var posee = false;
+    lignes.forEach(function (x, i) {
+      if (!posee && retiree && pause && !pause.aucune && x.t >= pause.b) { P.appendChild(ligneP()); posee = true; }
+      var l = el("div", "pt-jr"); if (i === 0) l.style.borderTop = "0";
+      l.appendChild(el("span", "t", x.deb + " – " + x.fin)); l.appendChild(el("span", "x", x.x)); l.appendChild(el("b", "", hMin(x.h))); P.appendChild(l);
+    });
+    if (!posee) {
+      if (retiree || (pause && pause.aucune) || modif) P.appendChild(ligneP());
+      else { var n = el("div", "pt-jr pa"), x2 = el("span", "x", "Aucune pause retirée (pas de travail pendant la pause habituelle)"); x2.style.gridColumn = "1 / 3"; n.appendChild(x2);
+        var c2 = el("button", "corr", "Corriger"); c2.type = "button"; c2.addEventListener("click", ouvrirFeuille); n.appendChild(c2); P.appendChild(n); }
+    }
+    L.appendChild(P);
+    $("pr-total").textContent = hMin(tot); PR._tot = tot;
+    $("pr-ok").disabled = tot <= 0;
+  }
+  /* volet « Ma pause du midi aujourd'hui » */
+  var SEL = null;
+  function ouvrirFeuille() {
+    var hab = plageC(PR.pauseHab) || {a: 720, b: 780}, cur = PAUSE || plageC(PR.pause) || hab;
+    SEL = cur.aucune ? {aucune: true, a: hab.a, b: hab.b} : {a: cur.a, b: cur.b};
+    var v = el("div", "pt-voile"), f = el("div", "pt-feuille");
+    f.setAttribute("role", "dialog"); f.setAttribute("aria-label", "Ma pause du midi aujourd'hui");
+    f.appendChild(el("div", "poi")); f.appendChild(el("b", "", "Ma pause du midi aujourd'hui")); f.lastChild.style.fontSize = "20px";
+    f.appendChild(el("p", "note", "Votre pause habituelle : " + (hab.aucune ? "aucune" : hhmm(hab.a) + " – " + hhmm(hab.b))));
+    var chips = el("div", "pt-chips"), sel = el("div", "pt-sel"), mk = function (lib, k) {
+      var b = el("div", "pt-pick"), r = el("div", "row"), m = el("button", "", "−"), p = el("button", "", "+"), val = el("span", "v");
+      m.type = p.type = "button"; m.setAttribute("aria-label", lib + " : un quart d'heure plus tôt"); p.setAttribute("aria-label", lib + " : un quart d'heure plus tard");
+      m.addEventListener("click", function () { SEL.aucune = false; SEL[k] = Math.max(0, SEL[k] - 15); if (SEL.b <= SEL.a) { if (k === "a") SEL.a = SEL.b - 15; else SEL.b = SEL.a + 15; } majF(); });
+      p.addEventListener("click", function () { SEL.aucune = false; SEL[k] = Math.min(23 * 60 + 45, SEL[k] + 15); if (SEL.b <= SEL.a) { if (k === "a") SEL.b = SEL.a + 15; else SEL.a = SEL.b - 15; } majF(); });
+      r.appendChild(m); r.appendChild(val); r.appendChild(p); b.appendChild(el("div", "l", lib)); b.appendChild(r); sel.appendChild(b); return val;
+    };
+    var DUR = [["Pas de pause", 0], ["30 min", 30], ["45 min", 45], ["1 h", 60], ["1 h 30", 90]];
+    DUR.forEach(function (x) { var b = el("button", "", x[0]); b.type = "button"; b.dataset.d = x[1]; b.addEventListener("click", function () { if (!x[1]) SEL.aucune = true; else { SEL.aucune = false; SEL.b = SEL.a + x[1]; } majF(); }); chips.appendChild(b); });
+    f.appendChild(chips); var vA = mk("Début", "a"), vB = mk("Fin", "b"); f.appendChild(sel);
+    f.appendChild(el("p", "note", "Les boutons − et + changent l'heure d'un quart d'heure.")); f.lastChild.style.textAlign = "center";
+    var ok = el("button", "pt-gros", "Enregistrer"), an = el("button", "pt-lien", "Annuler"); ok.type = an.type = "button"; ok.style.background = "var(--pa)"; ok.style.borderColor = "var(--pa)"; ok.style.fontSize = "18px";
+    f.appendChild(ok); f.appendChild(an);
+    function majF() {
+      vA.textContent = SEL.aucune ? "—" : hhmm(SEL.a); vB.textContent = SEL.aucune ? "—" : hhmm(SEL.b);
+      chips.querySelectorAll("button").forEach(function (b) { var d = +b.dataset.d; b.classList.toggle("on", SEL.aucune ? d === 0 : d === SEL.b - SEL.a); });
+    }
+    majF();
+    ok.addEventListener("click", function () { PAUSE = SEL.aucune ? {aucune: true} : {a: SEL.a, b: SEL.b}; history.back(); dessinerReleve(); });
+    an.addEventListener("click", function () { history.back(); });
+    v.addEventListener("click", function () { history.back(); });
+    document.body.appendChild(v); document.body.appendChild(f); FEUILLE = {v: v, f: f};
+    try { history.pushState({e: ECRAN, feuille: 1}, ""); } catch (e) {}
+  }
+  function fermerFeuille() { if (!FEUILLE) return; [FEUILLE.v, FEUILLE.f].forEach(function (x) { if (x.parentNode) x.parentNode.removeChild(x); }); FEUILLE = null; }
+  $("pr-ok").addEventListener("click", function () {
+    if (!PR) return;
+    var d = {date: PR.date, simulation: SIMULATION}; if (PAUSE) d.pause = plageT(PAUSE);
+    if (navigator.onLine === false) { garderPt("ptEnvoyer", d); PR = null; history.back(); return; }
+    var tot = PR._tot;
+    envoiAvec({titre: "Envoi de votre journée…", sous: hMin(tot) + " · " + cap(nomJour(PR.date)) + " " + frCourt(PR.date), duree: 4, etapes: "gx", couleur: "var(--pt)"}, function () { return apiH("ptEnvoyer", d); }).then(function (e) {
+      var r = e.resultat || {}; PR = null; recevoirPt(e, false); msg("pt-msg", "");
+      if (history.length > 1 && history.state && history.state.e === "pt-releve") { REVENIR_PT = true; history.back(); } else { entrer("pointer"); montrer("pointer"); }   // l'écran précédent reprend sa place
+      if (e.dejaEnvoye) toastPt("Cette journée était déjà envoyée.");
+      else if (r.refus && r.refus.length) msg("pt-msg", "Gerexia a refusé une partie de la journée : " + r.refus.join(" ; ") + " Prévenez votre chef.", "err");
+      else if (r.attente) toastPt("Gerexia ne répond pas pour le moment : votre journée est gardée et repartira toute seule.", true);
+      else toastPt((e.simulation ? "✓ TEST réussi : " : "✓ ") + "Journée envoyée : " + hMin(tot) + (e.simulation ? " vérifiées, rien n'a été envoyé." : ", à valider par votre chef."));
+      if (!e.simulation && ACC && ACC.heures) chargerHeures("", true);
+    }, function (e) { if (e.reseau) { garderPt("ptEnvoyer", d); PR = null; history.back(); return; } msg("pr-msg", e.message, "err"); });
+  });
+
   /* =====================================================================
      DÉMARRAGE
      ===================================================================== */
@@ -1566,7 +1915,8 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
     if (id === "jour") id = "heures";
     if (id === "trajet" || id === "frais") id = "ndf";
     if (id === "arret-ok") id = "arret";
-    var DROIT = {heures: "heures", conges: "conges", arret: "arret", ndf: "ndf", carte: "carte", profil: "", acompte: "acompte"};
+    if (id === "pt-ville" || id === "pt-releve" || id === "pt-depart") id = "pointer";   // V3.15
+    var DROIT = {heures: "heures", conges: "conges", arret: "arret", ndf: "ndf", carte: "carte", profil: "", acompte: "acompte", pointer: "pointer"};
     var permis = ACC && ACC.salarie && DROIT.hasOwnProperty(id) && (DROIT[id] === "" || !$("go-" + id) || !$("go-" + id).hidden);
     if (!permis) { try { history.replaceState({e: "accueil"}, ""); } catch (e) {} return; }
     try { history.replaceState({e: id}, ""); } catch (e) {}
@@ -1588,9 +1938,12 @@ window.APP_VERSION = "3.14";   // doit être égal au numéro « ?v= » de index
       (HC.jours || []).forEach(function (j) { if (j.date <= HC.aujourdhui) j.futur = false; if (j.date >= a0 && j.date < HC.aujourdhui && !j.val && !j.code && !j.ferie && (HC.aConfirmer || []).indexOf(j.date) < 0) HC.aConfirmer.push(j.date); });
     }
     if (HC) HC = appliquerFile(HC); HS = HC;
+    PT = lireJson(K("pt"), null); PT_ACTIF = lire(K("ptActif")) === "1";   // V3.15
+    if (PT && PT.aFinir && PT_ACTIF) bloquerPt();
     montrer("accueil");
     if (ACC && ACC.salarie) { afficherAccueil(); preparerConges(); afficherHeures(); }   // tout de suite : les dernières informations gardées
     if (ACC && ACC.heures) chargerHeures("");   // V3.13 : la semaine part en même temps que l'accueil (lien des heures gardé sur le téléphone)
+    if (ACC && ACC.heures && PT_ACTIF) chargerPt();   // V3.15
     else $("qui").textContent = "Chargement…";
     if (revenir) reprendreEcran(revenir);
     actualiser();

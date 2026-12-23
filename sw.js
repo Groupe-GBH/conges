@@ -3,7 +3,7 @@
    À chaque mise à jour : changer VERSION ici ET le numéro « ?v= » dans index.html (et APP_VERSION dans app.js).
    V3.2 : app.js et config.js sont demandés avec leur numéro de version (?v=…) et toujours redemandés à GitHub
    (cache: 'reload' / 'no-cache') : un ancien app.js ne peut plus être servi avec un index.html récent. */
-var VERSION = 'espace-V3.14', V = '3.14';
+var VERSION = 'espace-V3.15', V = '3.15';   // V3.15 : jsqr.js (lecture des QR codes sur iPhone) mis en cache à la première utilisation
 var FICHIERS = ['./index.html', './app.js?v=' + V, './config.js?v=' + V, './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
