@@ -6,5 +6,5 @@
 window.CONFIG = {
   api: 'https://script.google.com/macros/s/AKfycbxUhhDekRGjrBGgAg1HmRK5yZAQpdu6uzCeMu8xjiOE2AZV1g8VCdRfDp9LAs9fmBfMxA/exec',   // adresse /exec de l'application Notes de frais du NOUVEAU classeur GBH
   version: 'V3',
-  simulation: true
+  simulation: false
 };
