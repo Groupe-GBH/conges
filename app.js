@@ -19,13 +19,31 @@
    - Profil : e-mail. Note de frais et carte : ouvrent l'appli actuelle (en attendant la migration).
    - Sans réseau : heures et congés gardés sur le téléphone, envoyés au retour du réseau (jeton = jamais de doublon).
    - config.js « simulation: true » = MODE TEST : tout est contrôlé, rien n'est enregistré ni envoyé.
+   V3.16 (26/12/2026) — réglages PAR TÉLÉPHONE, à ajouter à la fin du lien : #test=1 (mode test sur ce téléphone seulement) / #test=0,
+     #serveur=nouveau (ce téléphone utilise le nouveau serveur, base Firestore) / #serveur=ancien ; bandeau orange + « Quitter ».
+     Écran « Mise à jour en cours » (barre) quand une nouvelle version arrive, puis « Appli à jour ». Villes des chantiers
+     cherchées directement par le téléphone (plus rapide) ; ville enregistrée en arrière-plan.
    ===================================================================== */
-window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.16";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
   var CFG = window.CONFIG || {}, API = /^https:\/\//.test(CFG.api || "") ? CFG.api : "", VERSION = CFG.version || "", SIMULATION = CFG.simulation === true;
   function $(id) { return document.getElementById(id); }
+  /* V3.16 — réglages de CE téléphone (#test=1/0, #serveur=nouveau/ancien), gardés sur le téléphone */
+  var SERVEUR_NOUVEAU = /^https:\/\//.test(CFG.apiNouveau || "") ? CFG.apiNouveau : "https://europe-west9-gbh-outils.cloudfunctions.net/api", REGLAGE_NOUVEAU = "";
+  (function () {
+    var h = String(location.hash || ""), t = /[#&]test=([01])/.exec(h), sv = /[#&]serveur=(nouveau|ancien)/.exec(h);
+    try {
+      if (t) { if (t[1] === "1") { if (localStorage.getItem("modeTest") !== "1") REGLAGE_NOUVEAU = "test"; localStorage.setItem("modeTest", "1"); } else localStorage.removeItem("modeTest"); }
+      if (sv) { if (sv[1] === "nouveau") { if (localStorage.getItem("serveur") !== "nouveau") REGLAGE_NOUVEAU = REGLAGE_NOUVEAU || "serveur"; localStorage.setItem("serveur", "nouveau"); } else localStorage.removeItem("serveur"); }
+      if (localStorage.getItem("modeTest") === "1") SIMULATION = true;
+      if (localStorage.getItem("serveur") === "nouveau") API = SERVEUR_NOUVEAU;
+    } catch (e) {}
+    if (t || sv) try { history.replaceState(history.state, "", location.pathname + location.search + h.replace(/[#&](test|serveur)=[a-z0-9]+/g, "").replace(/^&/, "#")); } catch (e) {}
+  })();
+  var TEST_TEL = (function () { try { return localStorage.getItem("modeTest") === "1"; } catch (e) { return false; } })(),
+      NOUVEAU_TEL = (function () { try { return localStorage.getItem("serveur") === "nouveau"; } catch (e) { return false; } })();
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function msg(id, t, c) { $(id).textContent = t || ""; $(id).className = "note " + (c || ""); }
   function lire(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -45,7 +63,8 @@ window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index
       var man = $("manifeste"); if (man) man.parentNode.removeChild(man);
     }
   }
-  window.addEventListener("hashchange", function () { var k = cleDans(location.hash); if (k && k !== CLE) { ecrire("cle", k); location.reload(); } });
+  window.addEventListener("hashchange", function () { var k = cleDans(location.hash); if (k && k !== CLE) { ecrire("cle", k); location.reload(); }
+    if (/[#&](test|serveur)=/.test(location.hash)) location.reload(); });
   function K(n) { return n + "-" + CLE; }
 
   /* ---------- serveurs ---------- */
@@ -126,8 +145,56 @@ window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").then(function (reg) { reg.update(); }).catch(function () {}); });
     // V3.2 : nouvelle version installée → l'écran se recharge une fois tout seul (plus besoin de fermer / rouvrir)
     var dejaControle = !!navigator.serviceWorker.controller, recharge = false;
-    navigator.serviceWorker.addEventListener("controllerchange", function () { if (dejaControle && !recharge) { recharge = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (dejaControle && !recharge) { recharge = true; ecranMaj(100); setTimeout(function () { location.reload(); }, 300); } });
+    // V3.16 : nouvelle version en cours de téléchargement → écran « Mise à jour en cours » (barre) jusqu'au redémarrage
+    navigator.serviceWorker.getRegistration && navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (reg) reg.addEventListener("updatefound", function () { if (navigator.serviceWorker.controller) ecranMaj(0); });
+    }).catch(function () {});
   }
+
+  /* ---------- V3.16 — MISE À JOUR EN COURS (barre), puis « Appli à jour » au redémarrage ---------- */
+  var MAJ = null;
+  function ecranMaj(p) {
+    if (!MAJ) {
+      var v = el("div", "envoi-voile"), bx = el("div", "envoi-boite"), ic = el("div", "ic"), barre = el("div", "envoi-barre"), i = el("i"), et = el("div", "envoi-etape"), lib = el("span", "", "Installation"), pc = el("span", "", "0 %");
+      ic.style.color = "#1e6b4c"; ic.style.background = "#e1f0e8"; i.style.background = "#1e6b4c";
+      ic.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg>';
+      bx.appendChild(ic); bx.appendChild(el("b", "", "Mise à jour en cours")); bx.appendChild(el("p", "", "Nouvelle version de l'appli"));
+      barre.appendChild(i); bx.appendChild(barre); et.appendChild(lib); et.appendChild(pc); bx.appendChild(et);
+      bx.appendChild(el("div", "envoi-garde", "Quelques secondes : l'appli redémarre toute seule.")); v.appendChild(bx); v.setAttribute("role", "alertdialog");
+      document.body.appendChild(v); document.body.classList.add("envoi-on");
+      MAJ = {v: v, i: i, pc: pc, p: 0, t: setInterval(function () { if (MAJ.p < 95) poserMaj(MAJ.p + Math.max(1, (95 - MAJ.p) / 12)); }, 200)};
+      setTimeout(function () { if (MAJ && MAJ.p < 100) location.reload(); }, 20000);   // garde-fou : jamais bloqué plus de 20 s
+    }
+    if (p) poserMaj(p);
+  }
+  function poserMaj(p) { MAJ.p = Math.min(100, p); MAJ.i.style.width = Math.floor(MAJ.p) + "%"; MAJ.pc.textContent = Math.floor(MAJ.p) + " %"; }
+  (function () {
+    var vue = lire("versionVue");
+    if (vue && vue !== window.APP_VERSION) setTimeout(function () { toastGlobal("✓ Appli à jour : V" + window.APP_VERSION, "#1e6b4c"); }, 400);
+    ecrire("versionVue", window.APP_VERSION);
+  })();
+  function toastGlobal(t, couleur, enBas) {
+    var o = el("div", "", t); o.setAttribute("role", "status");
+    o.style.cssText = "position:fixed;left:16px;right:16px;" + (enBas ? "bottom:18px" : "top:calc(12px + env(safe-area-inset-top))") + ";z-index:120;background:" + couleur + ";color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:528px;margin:0 auto";
+    document.body.appendChild(o); setTimeout(function () { if (o.parentNode) o.parentNode.removeChild(o); }, 5000);
+  }
+  /* ---------- V3.16 — bandeau des réglages de ce téléphone (mode test, nouveau serveur) ---------- */
+  function bandeauTel() {
+    if (!TEST_TEL && !NOUVEAU_TEL) return;
+    var b = el("div"); b.id = "bandeauTel";
+    b.style.cssText = "position:sticky;top:0;z-index:60;background:#b45309;color:#fff;padding:9px 14px;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.3;box-shadow:0 2px 8px rgba(0,0,0,.2)";
+    var tag = el("span", "", TEST_TEL ? "TEST" : "ESSAI"); tag.style.cssText = "font-weight:800;background:#fff;color:#b45309;border-radius:99px;padding:2px 9px;font-size:12px";
+    var txt = el("span"); txt.style.flex = "1";
+    txt.innerHTML = "<b>" + (TEST_TEL ? "Mode test sur ce téléphone" : "Nouveau serveur sur ce téléphone") + "</b><br>" +
+      (TEST_TEL ? "Rien n'est enregistré ni envoyé." + (NOUVEAU_TEL ? " Nouveau serveur." : "") : "Vos actions sont enregistrées dans la nouvelle base.");
+    var q = el("button", "", "Quitter"); q.type = "button"; q.style.cssText = "background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px";
+    q.addEventListener("click", function () { try { localStorage.removeItem("modeTest"); localStorage.removeItem("serveur"); } catch (e) {} ecrire("quitteTel", "1"); location.reload(); });
+    b.appendChild(tag); b.appendChild(txt); b.appendChild(q); document.body.insertBefore(b, document.body.firstChild);
+    if (REGLAGE_NOUVEAU) setTimeout(function () { toastGlobal(REGLAGE_NOUVEAU === "test" ? "Mode test activé sur ce téléphone uniquement. Les autres salariés utilisent l'appli normalement."
+      : "Nouveau serveur activé sur ce téléphone uniquement. Les autres salariés restent sur l'ancien.", "#b45309", true); }, 300);
+  }
+  if (lire("quitteTel") === "1") { try { localStorage.removeItem("quitteTel"); } catch (e) {} setTimeout(function () { toastGlobal("Ce téléphone utilise de nouveau l'appli normale.", "#1e6b4c", true); }, 300); }
 
   /* ---------- V3.13 — ENVOI EN COURS : fenêtre bloquante, barre et pourcentage ----------
      Le serveur ne dit pas où il en est : la barre avance selon la durée habituelle de l'envoi (elle ralentit et attend à 95 %
@@ -1766,20 +1833,30 @@ window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index
     var q = this.value.trim(), n = ++NUM_V; clearTimeout(T_VILLE);
     if (q.length < 2) { $("pv-props").innerHTML = ""; return; }
     T_VILLE = setTimeout(function () {
-      apiH("ptVilles", {q: q}).then(function (L) {
+      villes(q).then(function (L) {
         if (n !== NUM_V) return; var P = $("pv-props"); P.innerHTML = "";
         if (!L.length) P.appendChild(el("p", "note", "Aucune ville trouvée."));
         L.slice(0, 6).forEach(function (v) { var b = el("button", "pt-sug", v.nom + (v.cp ? " (" + v.cp + ")" : "")); b.type = "button"; b.addEventListener("click", function () { choisirVille(v, false); }); P.appendChild(b); });
       }, function (e) { if (n === NUM_V) msg("pv-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
     }, 300);
   });
+  /** V3.16 : villes cherchées directement par le téléphone (geo.api.gouv.fr) ; si ça échoue, par le serveur comme avant. */
+  var VILLES = {};
+  function villes(q) {
+    var k = q.toLowerCase(); if (VILLES[k]) return Promise.resolve(VILLES[k]);
+    var u = "https://geo.api.gouv.fr/communes?" + (/^\d{2,5}$/.test(q) ? "codePostal=" + q : "nom=" + encodeURIComponent(q)) + "&fields=nom,codesPostaux,centre&boost=population&limit=12";
+    return fetch(u).then(function (r) { if (!r.ok) throw new Error("geo"); return r.json(); }).then(function (L) {
+      return (VILLES[k] = L.filter(function (x) { return x.centre && x.centre.coordinates; }).map(function (x) { return {nom: x.nom, cp: (x.codesPostaux || [])[0] || "", lat: x.centre.coordinates[1], lng: x.centre.coordinates[0]}; }));
+    }).catch(function () { return apiH("ptVilles", {q: q}); });
+  }
   $("pv-inconnue").addEventListener("click", function () { choisirVille(null, true); });
   function choisirVille(v, inconnue) {
     if (!VILLE) return;
     var d = {code: VILLE.code, chantier: VILLE.chantier, ville: v, inconnue: inconnue, simulation: SIMULATION};
-    msg("pv-msg", "Enregistrement…");
-    apiH("ptVille", d).then(function (e) { VILLE = null; msg("pv-msg", ""); PT = e; if (!e.simulation) ecrire(K("pt"), JSON.stringify(e)); history.back(); toastPt(inconnue ? "Merci : le bureau complétera la ville." : "✓ Ville enregistrée : " + v.nom + "."); },
-      function (e) { msg("pv-msg", e.reseau ? "Pas de réseau : réessayez plus tard." : e.message, "err"); });
+    VILLE = null; msg("pv-msg", ""); history.back();   // V3.16 : on revient tout de suite, la ville part en arrière-plan
+    toastPt(inconnue ? "Merci : le bureau complétera la ville." : "✓ Ville enregistrée : " + v.nom + ".");
+    apiH("ptVille", d).then(function (e) { PT = e; if (!e.simulation) ecrire(K("pt"), JSON.stringify(e)); if (typeof afficherPt === "function") afficherPt(); },
+      function (e) { toastPt(e.reseau ? "Pas de réseau : la ville sera redemandée au prochain scan." : "Ville non enregistrée : " + e.message, true); });
   }
 
   /* ----- « J'ai fini » oublié : heure de départ (écran bloquant) ----- */
@@ -1923,8 +2000,8 @@ window.APP_VERSION = "3.15";   // doit être égal au numéro « ?v= » de index
     entrer(id); montrer(id);
   }
   function demarrer() {
-    majReseau(); $("modeTest").hidden = !SIMULATION;
-    $("version").textContent = "Mon espace GBH · V" + window.APP_VERSION + (SIMULATION ? " · MODE TEST" : "") + (INSTALLEE ? " · appli installée" : "");
+    majReseau(); $("modeTest").hidden = !SIMULATION || TEST_TEL || NOUVEAU_TEL; bandeauTel();
+    $("version").textContent = "Mon espace GBH · V" + window.APP_VERSION + (SIMULATION ? (TEST_TEL ? " · MODE TEST (ce téléphone)" : " · MODE TEST") : "") + (NOUVEAU_TEL ? " · NOUVEAU SERVEUR" : "") + (INSTALLEE ? " · appli installée" : "");
     if (!API) { montrer("accueil"); $("qui").textContent = "Adresse du serveur absente (config.js)."; return; }
     if (!CLE) { montrer("ecran-cle"); return; }
     // V3.10 : une actualisation de la page garde l'écran où l'on était (l'historique du navigateur s'en souvient)
