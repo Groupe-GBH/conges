@@ -1,9 +1,9 @@
-# Mon espace GBH — installation automatique d'une version (28/12/2026)
+# Mon espace GBH — installation automatique d'une version (28/12/2026, V2 : le zip se dépose n'importe où)
 # À placer dans le dépôt de l'appli : .github/workflows/installer-version.yml
 #
-# Fonctionnement : déposer « Mon_espace_GBH_V3.xx.zip » dans le dossier « versions » du dépôt (Add file › Upload files).
-# Le robot extrait le zip à la racine (SANS jamais toucher config.js), enregistre les fichiers, puis met le site en ligne.
-# Les zip restent dans « versions » : un fichier par version, pour revenir en arrière si besoin.
+# Fonctionnement : déposer « Mon_espace_GBH_V3.xx.zip » directement dans le dépôt (Add file › Upload files), n'importe où.
+# Le robot extrait le zip à la racine (SANS jamais toucher config.js), range le zip dans le dossier « versions »,
+# enregistre les fichiers, puis met le site en ligne. Un zip par version est gardé, pour revenir en arrière si besoin.
 # Un changement fait à la main (ex. config.js) remet aussi le site en ligne.
 #
 # Une seule fois : Settings › Pages › Build and deployment › Source : « GitHub Actions ».
@@ -38,7 +38,8 @@ jobs:
       - name: Extraire le zip déposé (s'il y en a un)
         run: |
           set -e
-          Z=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'versions/*.zip' 2>/dev/null | tail -1 || true)
+          Z=$(ls -1 *.zip 2>/dev/null | sort -V | tail -1 || true)                                           # zip déposé à la racine (pas encore installé)
+          [ -n "$Z" ] || Z=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'versions/*.zip' 2>/dev/null | tail -1 || true)   # ancien zip redéposé dans « versions »
           if [ -z "$Z" ]; then echo "Pas de nouveau zip : simple remise en ligne."; exit 0; fi
           echo "Version déposée : $Z"
           T=$(mktemp -d); unzip -o -q "$Z" -d "$T"
@@ -50,13 +51,15 @@ jobs:
           cp -r "$S"/. .
           git config user.name "Installation automatique"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A -- . ':!versions'
+          case "$Z" in versions/*) ;; *) mkdir -p versions; git mv -f "$Z" "versions/$(basename "$Z")"; Z="versions/$(basename "$Z")";; esac   # zip rangé dans « versions »
+          for x in *.zip; do if [ -f "$x" ]; then git mv -f "$x" "versions/$x"; fi; done                                 # autres zip laissés à la racine : rangés aussi
+          git add -A
           if git diff --cached --quiet; then echo "Fichiers déjà à jour."; else git commit -m "Installe $(basename "$Z")"; git push; fi
 
       - name: Préparer le site (sans les zip ni les réglages GitHub)
         run: |
           mkdir -p _site
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'versions' --exclude '_site' ./ _site/
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'versions' --exclude '_site' --exclude '*.zip' ./ _site/
           test -f _site/config.js || { echo "::error::config.js absent du dépôt."; exit 1; }
 
       - uses: actions/configure-pages@v5
