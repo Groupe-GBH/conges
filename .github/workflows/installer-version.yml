@@ -1,0 +1,67 @@
+# Mon espace GBH — installation automatique d'une version (28/12/2026)
+# À placer dans le dépôt de l'appli : .github/workflows/installer-version.yml
+#
+# Fonctionnement : déposer « Mon_espace_GBH_V3.xx.zip » dans le dossier « versions » du dépôt (Add file › Upload files).
+# Le robot extrait le zip à la racine (SANS jamais toucher config.js), enregistre les fichiers, puis met le site en ligne.
+# Les zip restent dans « versions » : un fichier par version, pour revenir en arrière si besoin.
+# Un changement fait à la main (ex. config.js) remet aussi le site en ligne.
+#
+# Une seule fois : Settings › Pages › Build and deployment › Source : « GitHub Actions ».
+
+name: Installer une version
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: installer-version
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Extraire le zip déposé (s'il y en a un)
+        run: |
+          set -e
+          Z=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'versions/*.zip' 2>/dev/null | tail -1 || true)
+          if [ -z "$Z" ]; then echo "Pas de nouveau zip : simple remise en ligne."; exit 0; fi
+          echo "Version déposée : $Z"
+          T=$(mktemp -d); unzip -o -q "$Z" -d "$T"
+          S="$T"
+          if [ "$(ls -A "$T" | wc -l)" = 1 ] && [ -d "$T/$(ls -A "$T")" ]; then S="$T/$(ls -A "$T")"; fi   # zip contenant un dossier
+          rm -f "$S/config.js"                                                                              # jamais remplacé
+          if [ ! -f "$S/index.html" ] || [ ! -f "$S/app.js" ] || [ ! -f "$S/sw.js" ]; then
+            echo "::error::Zip incomplet : index.html, app.js ou sw.js manquant. Rien n'a été changé."; exit 1; fi
+          cp -r "$S"/. .
+          git config user.name "Installation automatique"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!versions'
+          if git diff --cached --quiet; then echo "Fichiers déjà à jour."; else git commit -m "Installe $(basename "$Z")"; git push; fi
+
+      - name: Préparer le site (sans les zip ni les réglages GitHub)
+        run: |
+          mkdir -p _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'versions' --exclude '_site' ./ _site/
+          test -f _site/config.js || { echo "::error::config.js absent du dépôt."; exit 1; }
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploiement
+        uses: actions/deploy-pages@v4
