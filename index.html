@@ -14,6 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- V3.16 du 26/12/2026 : réglages par téléphone (#test=1, #serveur=nouveau), écran « Mise à jour en cours », villes plus rapides -->
+<!-- V3.18 du 28/12/2026 : pointage, durée du jour affichée sans la pause du midi -->
 <!-- V3.17 du 28/12/2026 : congés d'un seul jour, une seule liste « Ce jour-là » -->
 <!-- Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH) : Mes heures, Congés, Arrêt maladie, Profil ; Note de frais et Carte ouvrent l'appli actuelle -->
 <style>
@@ -666,12 +667,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.17"></script>
-<script src="app.js?v=3.17"></script>
+<script src="config.js?v=3.18"></script>
+<script src="app.js?v=3.18"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.17';
+  var V = '3.18';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

@@ -23,10 +23,12 @@
      #serveur=nouveau (ce téléphone utilise le nouveau serveur, base Firestore) / #serveur=ancien ; bandeau orange + « Quitter ».
      Écran « Mise à jour en cours » (barre) quand une nouvelle version arrive, puis « Appli à jour ». Villes des chantiers
      cherchées directement par le téléphone (plus rapide) ; ville enregistrée en arrière-plan.
+   V3.18 (28/12/2026) — « Pointer un chantier » : la liste « Aujourd'hui » affiche la durée SANS la pause du midi (comme le relevé
+   et Gerexia), avec la mention « pause retirée ».
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.17";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.18";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1739,9 +1741,12 @@ window.APP_VERSION = "3.17";   // doit être égal au numéro « ?v= » de index
     if (!J.hidden) {
       J.appendChild(el("span", "lib", "Aujourd'hui, " + nomJour(a) + " " + frCourt(a)));
       E.jour.forEach(function (x) {
+        // V3.18 : durée sans la pause du midi (celle du relevé envoyé, sinon la pause habituelle), comme dans le relevé et dans Gerexia
+        var pz = plageC(x.pause) || plageC(E.pauseHab), mo = x.fin ? morceauxC(x, pz) : [], du = mo.reduce(function (n, m) { return n + m[1] - m[0]; }, 0);
+        var sansP = x.fin && du < hmin(x.fin) - hmin(x.debut);
         var l = el("div", "pt-l"), g = el("div"); g.appendChild(el("b", "", x.chantier));
-        g.appendChild(el("span", "note", [x.tache, x.debut + (x.fin ? " → " + x.fin : "")].filter(String).join(" · ")));
-        l.appendChild(g); l.appendChild(el("span", "d" + (x.fin ? "" : " en"), x.fin ? hMin(hmin(x.fin) - hmin(x.debut)) : "en cours")); J.appendChild(l);
+        g.appendChild(el("span", "note", [x.tache, x.debut + (x.fin ? " → " + x.fin : ""), sansP ? "pause retirée" : ""].filter(String).join(" · ")));
+        l.appendChild(g); l.appendChild(el("span", "d" + (x.fin ? "" : " en"), x.fin ? hMin(du) : "en cours")); J.appendChild(l);
       });
     }
     var AE = (E.aEnvoyer || []).filter(function (d) { return !(d === a && e); }), B = $("pt-aenv");
