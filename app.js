@@ -23,8 +23,10 @@
      #serveur=nouveau (ce téléphone utilise le nouveau serveur, base Firestore) / #serveur=ancien ; bandeau orange + « Quitter ».
      Écran « Mise à jour en cours » (barre) quand une nouvelle version arrive, puis « Appli à jour ». Villes des chantiers
      cherchées directement par le téléphone (plus rapide) ; ville enregistrée en arrière-plan.
+   V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
+     après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.16";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.17";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1349,15 +1351,24 @@ window.APP_VERSION = "3.16";   // doit être égal au numéro « ?v= » de index
       "<div class='ligne2'><div class='champ'><label>Du</label><input type='date' data-k='du'></div><div class='champ'><label>Au</label><input type='date' data-k='au'></div></div>" +
       "<div class='ligne2'><div class='champ'><label>Premier jour</label><select data-k='debut'><option value='J'>Journée entière</option><option value='AM'>Après-midi seulement</option></select></div>" +
       "<div class='champ'><label>Dernier jour</label><select data-k='fin'><option value='J'>Journée entière</option><option value='M'>Matin seulement</option></select></div></div>" +
+      "<div class='ligne2' data-k='unjour' hidden><div class='champ' style='grid-column:1/-1'><label>Ce jour-là</label><select data-k='jour'><option value='J'>Journée entière</option>" +
+      "<option value='M'>Matin seulement</option><option value='AM'>Après-midi seulement</option></select></div></div>" +
       "<div class='types-cp' data-k='types' hidden><span class='tt'>Type de congés (facultatif)</span>" +
       ((ACC && ACC.typesCpListe) || []).map(function (x) {
         return "<div class='ty'><label><input type='checkbox' data-t='" + x + "'><span>" + x + "</span></label>" +
                "<input type='number' min='0.5' step='0.5' inputmode='decimal' data-j='" + x + "' disabled aria-label='Jours de " + x + "'><span>j</span></div>";
       }).join("") + "<span class='reste' data-k='reste'></span></div>";
     var du = b.querySelector("[data-k=du]"), au = b.querySelector("[data-k=au]");
-    var surDu = function () { if (du.value && (!au.value || au.value < du.value)) au.value = du.value; majTotal(); };
+    var deux = b.querySelectorAll(".ligne2")[1], un = b.querySelector("[data-k=unjour]");
+    var unJour = function () {   // V3.17 : Du = Au → une seule liste « Ce jour-là »
+      var seul = !!du.value && (!au.value || au.value === du.value);
+      if (seul === !un.hidden) return;
+      un.hidden = !seul; deux.hidden = seul;
+      b.querySelector("[data-k=debut]").value = "J"; b.querySelector("[data-k=fin]").value = "J"; b.querySelector("[data-k=jour]").value = "J";
+    };
+    var surDu = function () { if (du.value && (!au.value || au.value < du.value)) au.value = du.value; unJour(); majTotal(); };
     du.addEventListener("change", surDu); du.addEventListener("input", surDu);
-    au.addEventListener("change", majTotal); au.addEventListener("input", majTotal);
+    au.addEventListener("change", function () { unJour(); majTotal(); }); au.addEventListener("input", function () { unJour(); majTotal(); });
     b.querySelectorAll("select").forEach(function (s) { s.addEventListener("change", majTotal); });
     b.querySelector("[data-k=x]").addEventListener("click", function () { b.remove(); majTotal(); });
     b.querySelectorAll("[data-t]").forEach(function (c) {
@@ -1381,7 +1392,12 @@ window.APP_VERSION = "3.16";   // doit être égal au numéro « ?v= » de index
   function fermerFormConges() { $("cj-saisie").hidden = true; $("cj-nouv").hidden = false; }
   $("cj-nouv").addEventListener("click", ouvrirFormConges);
   $("cj-annuler").addEventListener("click", function () { vider(); msg("cj-msg", ""); fermerFormConges(); window.scrollTo(0, 0); });
-  function valeurs(b) { var v = function (k) { return b.querySelector("[data-k=" + k + "]").value; }; return {du: v("du"), au: v("au") || v("du"), debut: v("debut"), fin: v("fin")}; }
+  function valeurs(b) {
+    var v = function (k) { return b.querySelector("[data-k=" + k + "]").value; }, o = {du: v("du"), au: v("au") || v("du"), debut: v("debut"), fin: v("fin")};
+    var un = b.querySelector("[data-k=unjour]");
+    if (un && !un.hidden) { var j = v("jour"); o.debut = j === "AM" ? "AM" : "J"; o.fin = j === "M" ? "M" : "J"; }   // V3.17 : même envoi qu'avant
+    return o;
+  }
   function typesBloc(b) {
     return Array.prototype.filter.call(b.querySelectorAll("[data-t]"), function (c) { return c.checked; }).map(function (c) {
       return {t: c.dataset.t, j: Number(String(b.querySelector("[data-j='" + c.dataset.t + "']").value).replace(",", "."))};
