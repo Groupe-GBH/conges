@@ -1,5 +1,6 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.20 du 29/12/2026 : note de frais « Restaurant » : midi ou soir ; le midi, collègues présents (panier et ticket retirés ce jour-là).
    V3.19 du 29/12/2026 : cartes à l'ouverture avec le prénom (anniversaire, vœux de janvier, bienvenue) sur le fond de la société, une fois chacune.
    V3.15 du 23/12/2026 : « Pointer un chantier » pour les salariés « Chantier » (productifs) : scan du QR code de la fiche de tâche
                           Gerexia (appareil photo, ou code tapé), « J'ai fini », relevé du soir (pause du midi habituelle retirée,
@@ -29,7 +30,7 @@
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -525,7 +526,7 @@ window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index
     if (e.k === "abs") { c.classList.add("vide"); c.disabled = true; c.tabIndex = -1; pill("abs", e.t); sous = j.ferie ? "Jour férié" : "Absence"; }
     else if (e.k === "futur") { c.disabled = true; sous = hTxt(num(j.habituel)) + " prévues"; }
     else {
-      sous = hTxt(e.k === "todo" ? propose(j) : num(j.h)) + (ch.length ? " · " + ch.join(", ") : "") + (j.code && j.demi ? " · ½ " + j.code : "") + (j.mot ? " · ✉" : "");
+      sous = hTxt(e.k === "todo" ? propose(j) : num(j.h)) + (ch.length ? " · " + ch.join(", ") : "") + (j.code && j.demi ? " · ½ " + j.code : "") + (j.mot ? " · ✉" : "") + (j.repas ? " · repas payé" : "");
       if (e.k === "ok") { c.classList.add("on"); c.innerHTML = COCHE_SVG; c.setAttribute("aria-label", nom + " confirmé : modifier"); if (j.date === auj) pill("auj", "aujourd'hui"); }
       else if (e.k === "file") { c.classList.add("att"); c.innerHTML = COCHE_SVG; c.setAttribute("aria-label", nom + " en attente de réseau : modifier"); pill("att", "attend le réseau"); }
       else { c.setAttribute("aria-label", "Confirmer " + nom + " : " + hTxt(propose(j))); if (j.date !== auj) pill("todo", "à confirmer"); else { row.classList.add("auj"); pill("auj", "aujourd'hui"); } }
@@ -607,6 +608,10 @@ window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index
     });
     $("j-p-l").hidden = !(HS.options && HS.options.panier); $("j-p").checked = !!EDIT.p;
     $("j-tk-l").hidden = !(HS.options && HS.options.tickets); $("j-tk").checked = !!EDIT.tk;
+    var rp = String(J.repas || "").replace(/^Repas du midi payé \((.*)\)$/, "$1");   // V3.20 : restaurant payé par une note de frais
+    $("j-p").disabled = $("j-tk").disabled = !!J.repas; if (J.repas) { EDIT.p = false; EDIT.tk = false; $("j-p").checked = $("j-tk").checked = false; }
+    $("j-p-l").style.opacity = $("j-tk-l").style.opacity = J.repas ? ".45" : "";
+    $("j-repas").hidden = !J.repas; $("j-repas").textContent = J.repas ? "Repas du midi payé par la société (" + rp + ") : pas de " + (HS.options && HS.options.tickets ? "ticket restaurant" : "panier") + " ce jour-là." : "";
     $("j-mot").value = EDIT.mot; msg("j-msg", "");
     $("j-ajout").dataset.ouvert = "1";
     EDIT.pt = !!J.pt;   // V3.15 : journée pointée sur des chantiers : heures et chantiers viennent des pointages
@@ -1178,7 +1183,37 @@ window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index
     $("f-tva").placeholder = ""; $("f-tva").value = ttc ? String(Math.round((ttc - ttc / (1 + r)) * 100) / 100).replace(".", ",") : "";
   }
   $("f-taux").addEventListener("change", majTva); $("f-ttc").addEventListener("input", majTva);
+  /* V3.20 — restaurant : midi / soir, collègues présents (choisis dans la liste des salariés du groupe) */
+  var RP = {moment: "", avec: "", ids: []};
+  function rpMaj() {
+    var resto = $("f-cat").value === "Restaurant"; $("f-repas").hidden = !resto;
+    [["f-rp-moment", RP.moment], ["f-rp-avec", RP.avec]].forEach(function (x) { [].forEach.call($(x[0]).children, function (b) { b.classList.toggle("on", b.dataset.v === x[1]); }); });
+    $("f-rp-midi").hidden = RP.moment !== "midi"; $("f-rp-liste").hidden = RP.avec !== "oui";
+    var C = (N && N.collegues) || [], nom = function (id) { var c = C.filter(function (x) { return x.id === id; })[0]; return c ? c.nom : id; }, ch = $("f-rp-chips"); ch.innerHTML = "";
+    RP.ids.forEach(function (id) { var sp = el("span"); sp.appendChild(document.createTextNode(nom(id))); var x = el("i"); x.textContent = "×"; x.setAttribute("aria-label", "Retirer"); x.onclick = function () { RP.ids = RP.ids.filter(function (y) { return y !== id; }); rpMaj(); }; sp.appendChild(x); ch.appendChild(sp); });
+    $("f-rp-info").textContent = "Repas payé par la société : pas de panier ce midi pour vous" + (RP.avec === "oui" && RP.ids.length ? " et pour " + (RP.ids.length > 1 ? "eux" : "lui / elle") : "") + ".";
+  }
+  [["f-rp-moment", "moment"], ["f-rp-avec", "avec"]].forEach(function (x) { [].forEach.call($(x[0]).children, function (b) { b.addEventListener("click", function () { RP[x[1]] = b.dataset.v; if (x[1] === "avec" && b.dataset.v === "oui" && !RP.ids.length) rpOuvrir(); rpMaj(); }); }); });
+  function nomSoc(c) { var x = ((N && N.societes) || []).filter(function (s) { return s.code === c; })[0]; return x ? x.nom : c; }
+  function rpListe() {
+    var C = (N && N.collegues) || [], q = $("f-rp-rech").value.trim().toLowerCase(), moi = (ACC && ACC.salarie && ACC.salarie.societe) || "", L = $("f-rp-l"); L.innerHTML = "";
+    var nos = C.filter(function (c) { return c.societe === moi && (!q || c.nom.toLowerCase().indexOf(q) > -1); }), autres = q ? C.filter(function (c) { return c.societe !== moi && c.nom.toLowerCase().indexOf(q) > -1; }) : [];
+    var ligne = function (c, soc) { var lb = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = RP.ids.indexOf(c.id) > -1; cb.onchange = function () { if (cb.checked) { if (RP.ids.indexOf(c.id) < 0) RP.ids.push(c.id); } else RP.ids = RP.ids.filter(function (y) { return y !== c.id; }); $("f-rp-ok").textContent = "Valider (" + RP.ids.length + " collègue" + (RP.ids.length > 1 ? "s" : "") + ")"; };
+      lb.appendChild(cb); lb.appendChild(document.createTextNode(c.nom)); if (soc) { var s = el("span", "rp-s"); s.textContent = nomSoc(c.societe); lb.appendChild(s); } L.appendChild(lb); };
+    var g = el("div", "rp-g"); g.textContent = "Votre société · " + nomSoc(moi); L.appendChild(g);
+    nos.forEach(function (c) { ligne(c, false); }); if (!nos.length) { var v = el("p", "note"); v.textContent = q ? "Personne avec ce nom." : "Aucun autre salarié dans votre société."; L.appendChild(v); }
+    var g2 = el("div", "rp-g"); g2.textContent = "Autres sociétés du groupe"; L.appendChild(g2);
+    if (!q) { var a = el("p", "note"); a.textContent = "Tapez le nom dans la recherche (ex. un salarié d'une autre société sur le même chantier)."; L.appendChild(a); }
+    autres.forEach(function (c) { ligne(c, true); });
+    $("f-rp-ok").textContent = "Valider (" + RP.ids.length + " collègue" + (RP.ids.length > 1 ? "s" : "") + ")";
+  }
+  function rpOuvrir() { $("f-rp-rech").value = ""; $("f-rp-sous").textContent = ($("f-date").value ? fr($("f-date").value) + " · " : "") + "midi"; rpListe(); $("f-rp-voile").hidden = false; }
+  $("f-rp-rech").addEventListener("input", rpListe);
+  $("f-rp-ajout").addEventListener("click", rpOuvrir);
+  $("f-rp-ok").addEventListener("click", function () { $("f-rp-voile").hidden = true; if (!RP.ids.length) RP.avec = "non"; rpMaj(); });
+  $("f-rp-voile").addEventListener("click", function (e) { if (e.target === this) { this.hidden = true; if (!RP.ids.length) RP.avec = "non"; rpMaj(); } });
   $("f-cat").addEventListener("change", function () {
+    rpMaj();
     var c = categorie(); $("f-taux-bloc").hidden = $("f-tva-bloc").hidden = !c.tva;
     if (c.taux) $("f-taux").value = c.taux;
     var n = c.note || (c.tva ? "" : "TVA non récupérable : seul le montant TTC est saisi.");
@@ -1200,6 +1235,8 @@ window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index
     if (!N) return;
     EDIT_F = l ? l.id : null; PHOTO = null; msg("f-msg", "");
     var S = $("f-cat"); if (S.options.length < 2) (N.categories || []).forEach(function (c) { S.appendChild(new Option(c.nom, c.nom)); });
+    var ids0 = l && l.collegues ? String(l.collegues).split(",").filter(String) : [];   // V3.20
+    RP = {moment: l ? String(l.repas || "") : "", avec: ids0.length ? "oui" : (l && l.repas === "midi" ? "non" : ""), ids: ids0}; $("f-rp-voile").hidden = true;
     $("f-date").value = l ? l.date : ajd(); S.value = l ? l.categorie : ""; S.dispatchEvent(new Event("change"));
     $("f-desc").value = l ? l.description || "" : ""; $("f-ch").value = l ? l.chantier || "" : ""; $("f-ttc").value = l ? String(l.ttc).replace(".", ",") : "";
     if (l && /%/.test(l.tauxTva)) $("f-taux").value = l.tauxTva; else if (l && l.tauxTva === "plusieurs taux") $("f-taux").value = "plusieurs";
@@ -1213,9 +1250,12 @@ window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index
     var ttc = num($("f-ttc").value), c = categorie();
     if (!$("f-cat").value || !ttc || !$("f-date").value) return msg("f-msg", "Date, nature et montant TTC sont obligatoires.", "err");
     if (!PHOTO && !EDIT_F) return msg("f-msg", "Prenez la photo du justificatif.", "err");
+    if ($("f-cat").value === "Restaurant" && !RP.moment) return msg("f-msg", "Restaurant : indiquez si c'était le midi ou le soir.", "err");   // V3.20
+    if ($("f-cat").value === "Restaurant" && RP.moment === "midi" && !RP.avec) return msg("f-msg", "Indiquez si des collègues de la société ont mangé avec vous.", "err");
     if (enTest("f-msg")) return;
     var l = {id: EDIT_F || undefined, type: "Frais", date: $("f-date").value, categorie: $("f-cat").value, description: $("f-desc").value.trim(), chantier: $("f-ch").value.trim(),
-             ttc: ttc, tauxTva: !c.tva ? "non récupérable" : $("f-taux").value === "plusieurs" ? "plusieurs taux" : $("f-taux").value, tva: c.tva ? num($("f-tva").value) : 0};
+             ttc: ttc, tauxTva: !c.tva ? "non récupérable" : $("f-taux").value === "plusieurs" ? "plusieurs taux" : $("f-taux").value, tva: c.tva ? num($("f-tva").value) : 0,
+             repas: $("f-cat").value === "Restaurant" ? RP.moment : "", collegues: $("f-cat").value === "Restaurant" && RP.moment === "midi" && RP.avec === "oui" ? RP.ids.join(",") : ""};   // V3.20
     var b = this, ed = !!EDIT_F, ph = PHOTO; b.disabled = true; msg("f-msg", ph ? "" : "Enregistrement…");
     var envoi = function () { return api("ligne", {ligne: l, photo: ph}); };
     (ph ? envoiAvec({titre: "Enregistrement du frais…", sous: l.categorie + " · " + eur(ttc) + " · avec la photo du justificatif", duree: 5, etapes: "photo"}, envoi) : envoi()).then(function (L) {

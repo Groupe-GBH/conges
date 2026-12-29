@@ -14,7 +14,8 @@
 <link rel="icon" href="icon-192.png">
 <!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- V3.16 du 26/12/2026 : réglages par téléphone (#test=1, #serveur=nouveau), écran « Mise à jour en cours », villes plus rapides -->
-<!-- V3.19 du 29/12/2026 : page « Joyeux anniversaire » -->
+<!-- V3.20 du 29/12/2026 : restaurant : midi / soir et collègues présents -->
+<!-- V3.19 du 29/12/2026 : cartes (anniversaire, vœux, bienvenue) -->
 <!-- V3.18 du 28/12/2026 : pointage, durée du jour affichée sans la pause du midi -->
 <!-- V3.17 du 28/12/2026 : congés d'un seul jour, une seule liste « Ce jour-là » -->
 <!-- Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH) : Mes heures, Congés, Arrêt maladie, Profil ; Note de frais et Carte ouvrent l'appli actuelle -->
@@ -114,6 +115,13 @@
   .jl-t:disabled{opacity:1;cursor:default;}
   .jl-t .j{display:flex;flex-direction:column;min-width:0;} .jl-t .j b{font-weight:700;font-size:16px;} .jl-t .j small{font-size:13px;color:var(--gris);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .jl-t .d{flex:none;}
+  .rp-seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--nf);border-radius:12px;overflow:hidden;margin:6px 0 4px}.rp-seg button{border:0;border-radius:0;background:#fff;color:var(--nf);font-weight:800;min-height:44px;margin:0}.rp-seg button.on{background:var(--nf);color:#fff}
+  .rp-q{font-weight:800;margin:12px 0 2px}.rp-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.rp-chips span{display:inline-flex;align-items:center;gap:6px;background:#e6eef5;color:var(--nf);border-radius:99px;padding:5px 10px;font-weight:700;font-size:14px}.rp-chips span i{font-style:normal;cursor:pointer;font-size:16px}
+  .rp-ajout{background:#fff;color:var(--nf);border:1.5px dashed var(--nf);border-radius:99px;font-weight:700;min-height:36px;padding:4px 14px;margin:4px 0}.rp-info{background:#f8eddc;color:#7a4a00;border-radius:10px;padding:9px 11px;font-size:13.5px;margin:10px 0 0}
+  .rp-voile{position:fixed;inset:0;background:rgba(15,20,18,.45);z-index:90;display:flex;align-items:flex-end;justify-content:center}.rp-voile[hidden]{display:none}
+  .rp-boite{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
+  .rp-tete b{display:block;font-size:19px}.rp-tete span{color:var(--gris);font-size:13.5px}.rp-boite input{margin:10px 0 6px}.rp-l{overflow:auto;flex:1;min-height:120px}
+  .rp-l .rp-g{font-size:12px;font-weight:800;color:var(--gris);text-transform:uppercase;letter-spacing:.03em;margin:10px 2px 4px}.rp-l label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--fin);font-size:15.5px}.rp-l input{width:22px;height:22px;margin:0;accent-color:var(--nf)}.rp-l .rp-s{color:var(--gris);font-size:12.5px;margin-left:auto}
   .pill{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;}
   .pill.todo{background:#fde7c8;color:var(--h);} .pill.auj{background:#e6eef5;color:var(--nf);} .pill.abs{background:#e6eef5;color:var(--nf);} .pill.att{background:#e7e9f3;color:#3b4a8a;}
   .compteur{display:flex;align-items:center;justify-content:space-between;gap:10px;}
@@ -392,6 +400,7 @@
       <div class="champ"><span>Chantier(s) du jour</span><div class="puces" id="j-ch"></div></div>
       <div class="ajout-zone" id="j-ajout"></div>
       <label class="case" id="j-p-l" hidden><input type="checkbox" id="j-p"><span>Panier repas</span></label>
+      <p class="rp-info" id="j-repas" hidden></p>
       <label class="case" id="j-tk-l" hidden><input type="checkbox" id="j-tk"><span>Ticket restaurant</span></label>
       <div class="champ"><label for="j-mot">Un mot pour le bureau (facultatif)</label><input id="j-mot" maxlength="200" placeholder="ex. finition à terminer, départ tardif"></div>
     </div>
@@ -661,6 +670,24 @@
       <div class="champ ac"><label for="f-ch">Chantier (facultatif)</label><input id="f-ch" placeholder="nom ou code du chantier" autocomplete="off"></div>
       <div class="champ"><label for="f-desc">Désignation</label><input id="f-desc" placeholder="ex. repas équipe chantier, 3 personnes"></div>
     </div>
+    <div class="panneau" id="f-repas" hidden>
+      <span class="lib">Repas</span>
+      <div class="rp-seg" id="f-rp-moment"><button type="button" data-v="midi">Midi</button><button type="button" data-v="soir">Soir</button></div>
+      <div id="f-rp-midi" hidden>
+        <p class="rp-q">Des collègues de la société ont mangé avec vous ?</p>
+        <div class="rp-seg" id="f-rp-avec"><button type="button" data-v="non">Non</button><button type="button" data-v="oui">Oui</button></div>
+        <div id="f-rp-liste" hidden><div class="rp-chips" id="f-rp-chips"></div><button type="button" class="rp-ajout" id="f-rp-ajout">+ Ajouter un collègue</button></div>
+        <p class="rp-info" id="f-rp-info">Repas payé par la société : pas de panier ce midi pour vous.</p>
+      </div>
+    </div>
+    <div class="rp-voile" id="f-rp-voile" hidden>
+      <div class="rp-boite">
+        <div class="rp-tete"><b>Qui était avec vous ?</b><span id="f-rp-sous"></span></div>
+        <input id="f-rp-rech" placeholder="🔍 Rechercher un nom" autocomplete="off">
+        <div class="rp-l" id="f-rp-l"></div>
+        <button type="button" class="b-nf gros-b" id="f-rp-ok">Valider</button>
+      </div>
+    </div>
     <p class="note" id="f-msg"></p>
     <button type="button" class="b-nf gros-b" id="f-ok">Ajouter le frais</button>
     <button type="button" class="sec rouge-sec" id="f-suppr" hidden>Supprimer ce frais</button>
@@ -668,12 +695,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.19"></script>
-<script src="app.js?v=3.19"></script>
+<script src="config.js?v=3.20"></script>
+<script src="app.js?v=3.20"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.19';
+  var V = '3.20';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
