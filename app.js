@@ -1,5 +1,6 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.19 du 29/12/2026 : cartes à l'ouverture avec le prénom (anniversaire, vœux de janvier, bienvenue) sur le fond de la société, une fois chacune.
    V3.15 du 23/12/2026 : « Pointer un chantier » pour les salariés « Chantier » (productifs) : scan du QR code de la fiche de tâche
                           Gerexia (appareil photo, ou code tapé), « J'ai fini », relevé du soir (pause du midi habituelle retirée,
                           corrigeable) envoyé à Gerexia « à valider » ; « J'ai fini » oublié : heure de départ demandée à l'ouverture.
@@ -28,7 +29,7 @@
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.18";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.19";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -316,12 +317,57 @@ window.APP_VERSION = "3.18";   // doit être égal au numéro « ?v= » de index
     else if (J && J.code && !J.demi) sous = "Aujourd'hui : " + J.code;
     $("go-heures-t").textContent = sous;
   }
+  /* V3.19 — cartes à l'ouverture (anniversaire, vœux de janvier, bienvenue) : fond de la société (cartes/fond_<société>.jpg),
+     texte et prénom écrits par l'appli (police Montserrat, cartes/montserrat.woff2) ; une seule fois chacune (id retenu sur le téléphone). */
+  var FETES = {
+    anniversaire: {t1: function () { return "Joyeux anniversaire"; }, t3: "Toute l'équipe {gbh}te souhaite une excellente journée.", bouton: "Merci !"},
+    voeux: {t1: function (c) { return "Bonne année " + (c.annee || new Date().getFullYear()); }, t3: "Toute l'équipe {gbh}te souhaite une très belle année pleine de santé, de succès et de beaux projets.", bouton: "Belle année !", feux: true},
+    bienvenue: {t1: function () { return "Bienvenue"; }, t3: "Toute l'équipe {gbh}est ravie de t'accueillir. Nous te souhaitons une excellente intégration parmi nous !", bouton: "C'est parti !"}
+  };
+  function feuArtifice(x, y, r, n) {   // petit feu d'artifice doré, fin (vœux)
+    var s = '<svg class="cf-feu" style="left:calc(' + x + '% - ' + r + 'px);top:calc(' + y + '% - ' + r + 'px)" width="' + 2 * r + '" height="' + 2 * r + '">';
+    for (var i = 0; i < n; i++) { var a = i * 2 * Math.PI / n, r1 = r * .32, r2 = r * (i % 2 ? .78 : .95), f = function (v) { return Math.round(v * 10) / 10; };
+      s += '<line x1="' + f(r + r1 * Math.cos(a)) + '" y1="' + f(r + r1 * Math.sin(a)) + '" x2="' + f(r + r2 * Math.cos(a)) + '" y2="' + f(r + r2 * Math.sin(a)) + '" stroke="#c9a646" stroke-width="1.3" stroke-linecap="round" opacity=".75"/>' +
+           '<circle cx="' + f(r + (r2 + 3) * Math.cos(a)) + '" cy="' + f(r + (r2 + 3) * Math.sin(a)) + '" r="1.3" fill="#d9b54a" opacity=".8"/>'; }
+    return s + "</svg>";
+  }
+  function cartes(L) {
+    if (!L || !L.length || document.getElementById("cartefete")) return;
+    var c = L.filter(function (x) { return x && x.id && FETES[x.type] && lire(K("carte-" + x.id)) !== "vue"; })[0]; if (!c) return;
+    var T = FETES[c.type], im = new Image(), police = null;
+    try { if (window.FontFace && document.fonts) { police = new FontFace("CarteM", "url(cartes/montserrat.woff2)", {weight: "100 900"}); document.fonts.add(police); police = police.load(); } } catch (e) { police = null; }
+    im.onload = function () { Promise.resolve(police).catch(function () {}).then(montrer); };
+    im.src = "cartes/fond_" + encodeURIComponent(c.societe || "GBH") + ".jpg";
+    function montrer() {
+      if (document.getElementById("cartefete")) return;
+      ecrire(K("carte-" + c.id), "vue");
+      var v = document.createElement("div"); v.id = "cartefete";
+      v.innerHTML = '<style>#cartefete{position:fixed;inset:0;z-index:999;background:#f7f8fa;animation:cfIn .35s ease-out;font-family:CarteM,"Segoe UI",Arial,sans-serif}' +
+        '#cartefete>img{width:100%;height:100%;object-fit:cover;display:block}#cartefete .cf-feu{position:absolute;pointer-events:none}' +
+        '#cartefete .cf-t{position:absolute;left:7%;right:7%;top:46%;text-align:center;color:#24507f}' +
+        '#cartefete .cf-1,#cartefete .cf-2{font-weight:800;white-space:nowrap;overflow:hidden;line-height:1.12}#cartefete .cf-2{margin-top:2px}' +
+        '#cartefete .cf-3{font-weight:500;color:#4a5563;font-size:16px;line-height:1.42;margin-top:16px}' +
+        '#cartefete button{position:absolute;left:22px;right:22px;bottom:max(20px,env(safe-area-inset-bottom));border:0;background:#1f4e80;color:#fff;border-radius:12px;padding:14px;font:800 16px CarteM,"Segoe UI",Arial,sans-serif;box-shadow:0 4px 14px rgba(31,78,128,.3)}' +
+        '@keyframes cfIn{from{opacity:0;transform:scale(.97)}}</style>' +
+        (T.feux ? feuArtifice(16, 9, 26, 14) + feuArtifice(31, 19, 11, 10) + feuArtifice(12, 41, 16, 12) + feuArtifice(80, 42, 13, 10) : "") +
+        '<div class="cf-t"><div class="cf-1"></div><div class="cf-2"></div><div class="cf-3"></div></div><button type="button"></button>';
+      v.insertBefore(im, v.firstChild.nextSibling); im.alt = "";
+      v.querySelector(".cf-1").textContent = T.t1(c);
+      v.querySelector(".cf-2").textContent = (c.prenom || "").trim() + " !";
+      v.querySelector(".cf-3").textContent = T.t3.replace("{gbh}", c.societe === "GBH" ? "GB Holding " : "");
+      var b = v.querySelector("button"); b.textContent = T.bouton; b.onclick = function () { v.remove(); };
+      document.body.appendChild(v);
+      var ajuste = function (e, max, min) { var f = max; e.style.fontSize = f + "px"; while (e.scrollWidth > e.clientWidth && f > min) { f--; e.style.fontSize = f + "px"; } };
+      ajuste(v.querySelector(".cf-1"), 30, 18); ajuste(v.querySelector(".cf-2"), 44, 22);
+    }
+  }
   function actualiser() {
     if (!CLE) return;
     return api("accueil").then(function (d) {
       var avantH = ACC && ACC.heures ? JSON.stringify(ACC.heures) : "";
       ACC = d; ecrire(K("acc"), JSON.stringify(d)); $("maj").hidden = true; msg("acc-msg", "");
       afficherAccueil(); afficherListe(); if (CJ_PRET === false) preparerConges();
+      cartes(d.cartes);   // V3.19
       if (ECRAN === "acompte") afficherAcomptes();   // V3.12
       // V3.13 : la semaine a déjà été demandée au démarrage avec le lien gardé ; on ne la redemande que si ce lien a changé ou s'il n'y en avait pas
       if (d.heures) { var neuf = JSON.stringify(d.heures) !== avantH; chargerHeures("", neuf); if (SEM_LUNDI) chargerHeures(SEM_LUNDI, neuf); }
