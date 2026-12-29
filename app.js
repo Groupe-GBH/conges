@@ -1,5 +1,7 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.21 du 29/12/2026 : notes de service : la note à signer s'ouvre et bloque l'appli (sauf arrêt maladie et pointage) jusqu'à la signature
+     ou au refus ; tuile et liste « Notes de service » ; tablette de l'atelier (#tab=…) : le badge ouvre l'espace du salarié, fermé après 2 min.
    V3.20 du 29/12/2026 : note de frais « Restaurant » : midi ou soir ; le midi, collègues présents (panier et ticket retirés ce jour-là).
    V3.19 du 29/12/2026 : cartes à l'ouverture avec le prénom (anniversaire, vœux de janvier, bienvenue) sur le fond de la société, une fois chacune.
    V3.15 du 23/12/2026 : « Pointer un chantier » pour les salariés « Chantier » (productifs) : scan du QR code de la fiche de tâche
@@ -30,7 +32,7 @@
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -61,15 +63,17 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
 
   /* ---------- clé personnelle ---------- */
   function cleDans(txt) { var m = /[?#&]k=([A-Za-z0-9_-]{20,})/.exec(String(txt || "")); return m ? m[1] : ""; }
-  var CLE = cleDans(location.hash) || cleDans(location.search) || lire("cle") || "";
-  if (CLE) {
+  /* V3.21 — tablette de l'atelier : lien #tab=<jeton> gardé ; la clé du salarié (donnée par son badge) reste seulement dans l'onglet */
+  var TAB = (function () { var m = /[#&]tab=([A-Za-z0-9]{10,})/.exec(String(location.hash || "")); if (m) { ecrire("tablette", m[1]); try { history.replaceState(null, "", location.pathname); } catch (e) {} } return lire("tablette") || ""; })();
+  var CLE = TAB ? ((function () { try { return sessionStorage.getItem("tabCle") || ""; } catch (e) { return ""; } })()) : (cleDans(location.hash) || cleDans(location.search) || lire("cle") || "");
+  if (CLE && !TAB) {
     ecrire("cle", CLE);
     if (IOS && !INSTALLEE && !cleDans(location.search)) {   // iPhone : l'icône reprend l'adresse affichée, on y laisse la clé
       try { history.replaceState(null, "", location.pathname + "?k=" + CLE + "#k=" + CLE); } catch (e) {}
       var man = $("manifeste"); if (man) man.parentNode.removeChild(man);
     }
   }
-  window.addEventListener("hashchange", function () { var k = cleDans(location.hash); if (k && k !== CLE) { ecrire("cle", k); location.reload(); }
+  window.addEventListener("hashchange", function () { var k = cleDans(location.hash); if (k && k !== CLE && !TAB) { ecrire("cle", k); location.reload(); }
     if (/[#&](test|serveur)=/.test(location.hash)) location.reload(); });
   function K(n) { return n + "-" + CLE; }
 
@@ -87,10 +91,13 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
 
   /* ---------- écrans (le bouton « retour » du téléphone revient en arrière) ---------- */
   var ECRANS = ["ecran-cle", "accueil", "heures", "jour", "arret", "arret-ok", "conges", "profil", "carte", "ndf", "trajet", "frais", "acompte",
-                "pointer", "pt-ville", "pt-depart", "pt-releve"], ECRAN = "";   // V3.15
+                "pointer", "pt-ville", "pt-depart", "pt-releve", "ns", "ns-sig", "ns-liste", "tab-scan"], ECRAN = "";   // V3.15 ; V3.21 : notes de service, tablette
   var PT_BLOQUE = false;   // V3.15 : « J'ai fini » oublié un jour précédent → seule la question de l'heure de départ (et l'arrêt maladie)
+  var NSV = {a: [], total: 0, cur: null}, NS_BLOQUE = false;   // V3.21 : notes de service à signer (d'après le serveur, jamais d'après le téléphone)
+  var NS_OK = ["ns", "ns-sig", "ns-liste", "accueil", "arret", "arret-ok", "pointer", "pt-ville", "pt-depart", "pt-releve", "ecran-cle", "tab-scan"];
   function montrer(id) {
     if (PT_BLOQUE && ["pt-depart", "pt-releve", "arret", "arret-ok", "ecran-cle"].indexOf(id) < 0) id = "pt-depart";
+    else if (NS_BLOQUE && NS_OK.indexOf(id) < 0) { id = "ns"; if (!NSV.cur || NSV.cur.etat !== "a_signer") setTimeout(function () { chargerNs(NSV.a[0].id); }, 0); }   // V3.21
     ECRANS.forEach(function (e) { $(e).hidden = e !== id; });
     ECRAN = id; window.scrollTo(0, 0);
     if (id === "conges") setTimeout(tailleSig, 0);
@@ -108,7 +115,9 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
     if (id === "carte") preparerCarte();
     if (id === "acompte") preparerAcompte();   // V3.12
     if (id === "ndf") { afficherNote(); chargerNdf(afficherNote); }
-    if (id === "pointer") { afficherPt(); chargerPt(); }   // V3.15
+    if (id === "pointer") { afficherPt(); chargerPt(); if (TAB && CLE) setTimeout(function () { if ($("pt-taper") && !$("pt-taper").hidden) $("pt-taper").click(); }, 300); }   // V3.15 ; V3.21 : tablette → champ prêt pour la douchette
+    if (id === "ns-liste") listeNs();   // V3.21
+    if (id === "ns-sig") preparerSigNs();
   }
   window.addEventListener("popstate", function (ev) { if (ENVOI) { try { history.pushState({e: ECRAN}, ""); } catch (e) {} return; }   // V3.13 : pas de retour pendant un envoi
     if (CAM_POP) { var txt = CAM_POP; CAM_POP = null; if (typeof txt === "function") txt(); return; }   // V3.15 : appareil photo fermé par l'appli (QR lu, Annuler…)
@@ -277,6 +286,8 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
     majOubli();
     montrerInstall();
     decorerTitres();
+    majTuileNs();   // V3.21
+    if (TAB && CLE) majBarreTab();
   }
   /* V3.7 — bandeau de chaque écran : sous-titre + grande icône de la tuile d'accueil en transparence */
   var PERSO_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>';
@@ -364,9 +375,10 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
   }
   function actualiser() {
     if (!CLE) return;
-    return api("accueil").then(function (d) {
+    return api("accueil", SIMULATION ? {simulation: true} : undefined).then(function (d) {   // V3.21 : MODE TEST → notes d'essai visibles
       var avantH = ACC && ACC.heures ? JSON.stringify(ACC.heures) : "";
       ACC = d; ecrire(K("acc"), JSON.stringify(d)); $("maj").hidden = true; msg("acc-msg", "");
+      recevoirNs(d.ns);   // V3.21 : avant l'accueil (tuiles grisées si une note est à signer)
       afficherAccueil(); afficherListe(); if (CJ_PRET === false) preparerConges();
       cartes(d.cartes);   // V3.19
       if (ECRAN === "acompte") afficherAcomptes();   // V3.12
@@ -2106,10 +2118,126 @@ window.APP_VERSION = "3.20";   // doit être égal au numéro « ?v= » de index
     try { history.replaceState({e: id}, ""); } catch (e) {}
     entrer(id); montrer(id);
   }
+
+  /* =====================================================================
+     V3.21 — NOTES DE SERVICE
+     ===================================================================== */
+  function recevoirNs(ns) {
+    NSV.a = (ns && ns.aSigner) || []; NSV.total = (ns && ns.total) || 0; NS_BLOQUE = NSV.a.length > 0;
+    majTuileNs();
+    if (NS_BLOQUE && !PT_BLOQUE && (ECRAN === "accueil" || NS_OK.indexOf(ECRAN) < 0)) ouvrirNs(NSV.a[0].id);
+  }
+  function majTuileNs() {
+    var t = $("go-ns"); if (!t) return;
+    t.hidden = !(NSV.total || NSV.a.length);
+    $("go-ns-t").textContent = NSV.a.length ? NSV.a.length + " note" + (NSV.a.length > 1 ? "s" : "") + " à signer" : NSV.total + " note" + (NSV.total > 1 ? "s" : "") + " · toutes traitées";
+    [].forEach.call(document.querySelectorAll("#accueil .gros"), function (x) { x.classList.toggle("ns-off", NS_BLOQUE && ["go-arret", "go-pointer", "go-ns"].indexOf(x.id) < 0); });
+    $("acc-ns").hidden = !NS_BLOQUE;
+  }
+  $("acc-ns").addEventListener("click", function () { if (NSV.a.length) ouvrirNs(NSV.a[0].id); });
+  function ouvrirNs(id) { if (ECRAN === "ns" && NSV.cur && NSV.cur.id === id) return; aller("ns"); chargerNs(id); }
+  function chargerNs(id) {
+    NSV.cur = {id: id, etat: "chargement"}; ["ns-num", "ns-t", "ns-m", "ns-txt", "ns-img"].forEach(function (x) { $(x).innerHTML = ""; }); $("ns-t").textContent = "Chargement…";
+    $("ns-act").hidden = true; $("ns-info").hidden = true; $("ns-etat").hidden = true; $("ns-pdf").hidden = true; msg("ns-msg", "");
+    api("nsNote", {id: id, simulation: SIMULATION}).then(afficherNs, function (e) { $("ns-t").textContent = ""; reseauMsg("ns-msg", e); });
+  }
+  function afficherNs(n) {
+    NSV.cur = n;
+    $("ns-num").textContent = n.numero + (n.essai ? " · ESSAI" : ""); $("ns-t").textContent = n.objet;
+    $("ns-m").textContent = "Date d'effet : " + n.date_fr + " · " + n.signataire + (n.qualite ? ", " + n.qualite : "");
+    $("ns-txt").innerHTML = n.html || "";   // texte nettoyé par le serveur (titres, gras, listes)
+    $("ns-img").innerHTML = ""; (n.images || []).forEach(function (u) { var i = el("img"); i.src = u; i.alt = "Page de la note"; $("ns-img").appendChild(i); });
+    $("ns-pdf").hidden = false;
+    var a = n.etat === "a_signer"; $("ns-act").hidden = !a; $("ns-info").hidden = !(a && NS_BLOQUE); $("ns-sous").textContent = a ? "À lire et signer" : n.etat === "refuse" ? "Refusée" : "Signée";
+    $("ns-etat").hidden = a; $("ns-etat").textContent = n.etat === "signe" ? "Vous avez signé cette note le " + n.le + "." : n.etat === "refuse" ? "Vous avez refusé de signer cette note le " + n.le + "." : "";
+  }
+  $("ns-pdf").addEventListener("click", function () { if (!NSV.cur || !NSV.cur.id) return; var b = this; b.disabled = true;
+    api("nsPdf", {id: NSV.cur.id, simulation: SIMULATION}).then(function (r) { b.disabled = false; telecharger(r); }, function (e) { b.disabled = false; reseauMsg("ns-msg", e); }); });
+  $("ns-lire").addEventListener("click", function () { aller("ns-sig"); });
+  /* signature au doigt (même principe que les congés) */
+  var NCAN = $("ns-can"), NCTX = NCAN.getContext("2d"), NTRACE = false, NSIGNE = false;
+  function tailleSigNs() { var r = NCAN.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width) return; var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr); if (NCAN.width === w && NCAN.height === h) return;
+    NCAN.width = w; NCAN.height = h; NCTX.setTransform(dpr, 0, 0, dpr, 0, 0); NCTX.lineWidth = 2.4; NCTX.lineCap = "round"; NCTX.lineJoin = "round"; NCTX.strokeStyle = "#13202a"; NSIGNE = false; $("ns-vide").hidden = false; }
+  function posNs(e) { var r = NCAN.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+  NCAN.addEventListener("pointerdown", function (e) { e.preventDefault(); tailleSigNs(); NTRACE = true; try { NCAN.setPointerCapture(e.pointerId); } catch (x) {} var p = posNs(e); NCTX.beginPath(); NCTX.moveTo(p.x, p.y); });
+  NCAN.addEventListener("pointermove", function (e) { if (!NTRACE) return; e.preventDefault(); var p = posNs(e); NCTX.lineTo(p.x, p.y); NCTX.stroke(); NSIGNE = true; $("ns-vide").hidden = true; majSignerNs(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { NCAN.addEventListener(ev, function () { NTRACE = false; }); });
+  function effacerSigNs() { NCTX.setTransform(1, 0, 0, 1, 0, 0); NCTX.clearRect(0, 0, NCAN.width, NCAN.height); var dpr = window.devicePixelRatio || 1; NCTX.setTransform(dpr, 0, 0, dpr, 0, 0); NSIGNE = false; $("ns-vide").hidden = false; majSignerNs(); }
+  $("ns-eff").addEventListener("click", effacerSigNs);
+  function imageSigNs() {
+    var w = NCAN.width, h = NCAN.height, px = NCTX.getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return "";
+    var m = 12, c = document.createElement("canvas"); x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+    c.width = x1 - x0 + 1; c.height = y1 - y0 + 1; var k = c.getContext("2d"); k.fillStyle = "#fff"; k.fillRect(0, 0, c.width, c.height); k.drawImage(NCAN, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  }
+  function majSignerNs() { $("ns-signer").disabled = !($("ns-coche").checked && NSIGNE); }
+  $("ns-coche").addEventListener("change", majSignerNs);
+  function preparerSigNs() {
+    if (!NSV.cur || NSV.cur.etat !== "a_signer") { setTimeout(function () { history.back(); }, 0); return; }
+    $("ns-snum").textContent = NSV.cur.numero; $("ns-coche").checked = false; $("ns-refbox").hidden = true; $("ns-motif").value = ""; msg("ns-smsg", ""); NSIGNE = false; majSignerNs();
+    setTimeout(function () { tailleSigNs(); effacerSigNs(); }, 0);
+  }
+  function apresReponseNs(r, txt) {
+    var id = NSV.cur.id; NSV.a = NSV.a.filter(function (x) { return x.id !== id; }); NS_BLOQUE = NSV.a.length > 0; NSV.cur.etat = r.etat; NSV.cur.le = r.le;
+    toastGlobal(r.simulation ? "MODE TEST : " + txt.toLowerCase() + " contrôlé, rien n'est enregistré." : txt, "#1e6b4c", true);
+    majTuileNs();
+    if (NSV.a.length) { try { history.replaceState({e: "accueil"}, ""); } catch (e) {} ECRAN = ""; ouvrirNs(NSV.a[0].id); return; }
+    try { history.replaceState({e: "accueil"}, ""); } catch (e) {} entrer("accueil"); montrer("accueil"); afficherAccueil();
+  }
+  $("ns-signer").addEventListener("click", function () {
+    var im = imageSigNs(); if (!$("ns-coche").checked) return msg("ns-smsg", "Cochez « J'ai pris connaissance de cette note de service ».", "err"); if (!im) return msg("ns-smsg", "Signez avec le doigt dans le cadre.", "err");
+    var b = this; b.disabled = true; msg("ns-smsg", "Envoi…");
+    api("nsSigner", {id: NSV.cur.id, coche: true, signature: im, tab: TAB || "", simulation: SIMULATION}).then(function (r) { b.disabled = false; apresReponseNs(r, "Note signée. Merci !"); }, function (e) { b.disabled = false; reseauMsg("ns-smsg", e); });
+  });
+  $("ns-refuser").addEventListener("click", function () { $("ns-refbox").hidden = false; $("ns-motif").focus(); });
+  $("ns-ref-non").addEventListener("click", function () { $("ns-refbox").hidden = true; });
+  $("ns-ref-ok").addEventListener("click", function () {
+    var b = this; b.disabled = true; msg("ns-smsg", "Envoi…");
+    api("nsRefuser", {id: NSV.cur.id, motif: $("ns-motif").value.trim(), tab: TAB || "", simulation: SIMULATION}).then(function (r) { b.disabled = false; apresReponseNs(r, "Refus enregistré : le bureau est prévenu."); }, function (e) { b.disabled = false; reseauMsg("ns-smsg", e); });
+  });
+  function listeNs() {
+    var L = $("ns-l"); L.innerHTML = '<p class="note">Chargement…</p>';
+    api("nsListe", {simulation: SIMULATION}).then(function (T) {
+      L.innerHTML = ""; if (!T.length) { L.innerHTML = '<p class="note">Aucune note de service en vigueur.</p>'; return; }
+      T.forEach(function (n) { var d = el("div", "ns-l"), g = el("div"); g.appendChild(el("b", "", n.numero)); g.appendChild(el("small", "", n.objet + " · effet " + n.date_fr)); d.appendChild(g);
+        d.appendChild(el("span", "ns-p " + (n.etat === "signe" ? "ns-ok" : n.etat === "refuse" ? "ns-ko" : "ns-at"), n.etat === "signe" ? "Signée le " + n.le.slice(0, 5) : n.etat === "refuse" ? "Refusée le " + n.le.slice(0, 5) : "À signer"));
+        d.addEventListener("click", function () { ouvrirNs(n.id); }); L.appendChild(d); });
+    }, function (e) { L.innerHTML = ""; var p = el("p", "note err"); p.id = "ns-lmsg"; L.appendChild(p); reseauMsg("ns-lmsg", e); });
+  }
+
+  /* =====================================================================
+     V3.21 — TABLETTE DE L'ATELIER : badge (douchette) → espace du salarié ; rien n'est gardé
+     ===================================================================== */
+  var TAB_FIN = 0, TAB_MINUTEUR = null;
+  function finTablette() {
+    try { Object.keys(localStorage).forEach(function (k) { if (CLE && k.slice(-CLE.length - 1) === "-" + CLE) localStorage.removeItem(k); }); sessionStorage.removeItem("tabCle"); } catch (e) {}
+    try { history.replaceState(null, "", location.pathname); } catch (e) {} location.reload();
+  }
+  function majBarreTab() {
+    var s = ACC && ACC.salarie; $("tab-barre").hidden = false; $("tab-nom").textContent = "Espace de " + (s ? s.prenom + " " + s.nom : "…");
+    if (!TAB_MINUTEUR) { TAB_FIN = Date.now() + 120000; var tic = function () { var r = Math.max(0, Math.round((TAB_FIN - Date.now()) / 1000)); $("tab-temps").textContent = "Fermeture automatique dans " + Math.floor(r / 60) + ":" + ("0" + r % 60).slice(-2); if (!r && !ENVOI) finTablette(); };
+      tic(); TAB_MINUTEUR = setInterval(tic, 1000);
+      ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) { document.addEventListener(ev, function () { TAB_FIN = Date.now() + 120000; }, true); }); }
+  }
+  $("tab-fini").addEventListener("click", finTablette);
+  function ecranTablette() {
+    montrer("tab-scan"); var inp = $("tab-in"), garder = function () { if (ECRAN === "tab-scan") setTimeout(function () { inp.focus(); }, 50); };
+    inp.addEventListener("blur", garder); document.addEventListener("click", garder); garder();
+    poster(API, {a: "tabVerif", d: {t: TAB}}).then(function (v) { $("tab-soc").textContent = v.nom + " · " + v.societeNom; }, function (e) { msg("tab-msg", e.message, "err"); });
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter") return; ev.preventDefault(); var b = inp.value.trim(); inp.value = ""; if (!b) return;
+      msg("tab-msg", "Ouverture…");
+      poster(API, {a: "tabBadge", d: {t: TAB, badge: b}}).then(function (v) { try { sessionStorage.setItem("tabCle", v.k); } catch (e) {} location.reload(); },
+        function (e) { msg("tab-msg", e.reseau ? "Pas de réseau : réessayez." : e.message, "err"); });
+    });
+  }
   function demarrer() {
     majReseau(); $("modeTest").hidden = !SIMULATION || TEST_TEL || NOUVEAU_TEL; bandeauTel();
     $("version").textContent = "Mon espace GBH · V" + window.APP_VERSION + (SIMULATION ? (TEST_TEL ? " · MODE TEST (ce téléphone)" : " · MODE TEST") : "") + (NOUVEAU_TEL ? " · NOUVEAU SERVEUR" : "") + (INSTALLEE ? " · appli installée" : "");
     if (!API) { montrer("accueil"); $("qui").textContent = "Adresse du serveur absente (config.js)."; return; }
+    if (TAB && !CLE) { ecranTablette(); return; }   // V3.21
     if (!CLE) { montrer("ecran-cle"); return; }
     // V3.10 : une actualisation de la page garde l'écran où l'on était (l'historique du navigateur s'en souvient)
     var revenir = "";

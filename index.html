@@ -14,6 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- V3.16 du 26/12/2026 : réglages par téléphone (#test=1, #serveur=nouveau), écran « Mise à jour en cours », villes plus rapides -->
+<!-- V3.21 du 29/12/2026 : notes de service (lecture, signature, refus), tablette de l'atelier (badge) -->
 <!-- V3.20 du 29/12/2026 : restaurant : midi / soir et collègues présents -->
 <!-- V3.19 du 29/12/2026 : cartes (anniversaire, vœux, bienvenue) -->
 <!-- V3.18 du 28/12/2026 : pointage, durée du jour affichée sans la pause du midi -->
@@ -122,6 +123,22 @@
   .rp-boite{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;padding:14px 14px max(14px,env(safe-area-inset-bottom))}
   .rp-tete b{display:block;font-size:19px}.rp-tete span{color:var(--gris);font-size:13.5px}.rp-boite input{margin:10px 0 6px}.rp-l{overflow:auto;flex:1;min-height:120px}
   .rp-l .rp-g{font-size:12px;font-weight:800;color:var(--gris);text-transform:uppercase;letter-spacing:.03em;margin:10px 2px 4px}.rp-l label{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--fin);font-size:15.5px}.rp-l input{width:22px;height:22px;margin:0;accent-color:var(--nf)}.rp-l .rp-s{color:var(--gris);font-size:12.5px;margin-left:auto}
+  /* V3.21 — notes de service et tablette de l'atelier */
+  :root{--ns:#455a64;--ns-c:#eceff1;--ns-t:#cfd8dc}
+  .g-ns{background:var(--ns);} #ns,#ns-sig,#ns-liste,#tab-scan{--band:var(--ns);}
+  .b-ns{background:var(--ns);border-color:var(--ns);color:#fff;min-height:52px;font-size:17px;width:100%}
+  .ns-num{font-size:12.5px;font-weight:800;color:var(--ns);letter-spacing:.03em}.ns-t{font-size:20px;font-weight:800;line-height:1.25;margin:2px 0}.ns-m{font-size:13px;color:var(--gris)}
+  .ns-txt{font-size:16px;line-height:1.55}.ns-txt h3{font-size:16.5px;margin:12px 0 4px}.ns-txt h4{font-size:15.5px;margin:10px 0 3px}.ns-txt p{margin:0 0 8px}.ns-txt ul,.ns-txt ol{margin:6px 0;padding-left:22px}
+  .ns-img img{width:100%;height:auto;border:1px solid var(--trait);border-radius:8px;display:block;margin-bottom:8px;touch-action:pinch-zoom}
+  .ns-pdf{background:#fff;color:var(--ns);border:1.5px solid var(--ns)}
+  .ns-info{background:var(--ns-c);color:#263238;border:1px solid var(--ns-t)}
+  .ns-ref{background:#fff;color:var(--err);border:1.5px solid var(--err-v);width:100%}.ns-ref2{background:var(--err-v);border-color:var(--err-v);color:#fff}
+  .ns-off{opacity:.35;filter:grayscale(.6)}
+  .ns-l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--trait);cursor:pointer}.ns-l:first-child{border-top:0}
+  .ns-l b{display:block;font-size:15.5px}.ns-l small{color:var(--gris);font-size:13px}
+  .ns-p{font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap}.ns-ok{background:var(--ok-c);color:var(--ok)}.ns-ko{background:var(--err-c);color:var(--err)}.ns-at{background:var(--ns-c);color:var(--ns)}
+  #tab-barre{position:sticky;top:0;z-index:60;background:#263238;color:#fff;display:flex;align-items:center;gap:14px;padding:12px 16px;font-size:15px}#tab-barre[hidden]{display:none}#tab-barre b{flex:1}#tab-barre span{opacity:.8;font-size:13.5px}
+  #tab-barre button{background:#fff;color:#263238;border:0;font-weight:800;min-height:40px}
   .pill{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;}
   .pill.todo{background:#fde7c8;color:var(--h);} .pill.auj{background:#e6eef5;color:var(--nf);} .pill.abs{background:#e6eef5;color:var(--nf);} .pill.att{background:#e7e9f3;color:#3b4a8a;}
   .compteur{display:flex;align-items:center;justify-content:space-between;gap:10px;}
@@ -300,6 +317,7 @@
 </style>
 </head>
 <body>
+<div id="tab-barre" hidden><b id="tab-nom"></b><span id="tab-temps"></span><button type="button" id="tab-fini">J'ai fini</button></div>
 <div class="wrap">
   <div class="bandeau horsligne" id="horsligne" hidden>📵 Pas de réseau : vos saisies sont gardées sur le téléphone et partiront toutes seules au retour du réseau.</div>
   <div class="bandeau test" id="modeTest" hidden>MODE TEST : tout est vérifié, mais rien n'est enregistré ni envoyé.</div>
@@ -318,6 +336,40 @@
   </section>
 
   <!-- ================= ACCUEIL ================= -->
+  <section class="ecran" id="ns" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div><h1>Note de service</h1><span class="note" style="font-size:13px" id="ns-sous">À lire et signer</span></div></div>
+    <div class="panneau"><div><div class="ns-num" id="ns-num"></div><div class="ns-t" id="ns-t"></div><div class="ns-m" id="ns-m"></div></div>
+      <div class="ns-txt" id="ns-txt"></div><div class="ns-img" id="ns-img"></div><button type="button" class="ns-pdf" id="ns-pdf">Voir le PDF</button></div>
+    <div class="bandeau ns-info" id="ns-info" hidden>Le reste de l'appli s'ouvre après votre signature. L'arrêt maladie et le pointage de chantier restent possibles.</div>
+    <p class="note" id="ns-msg"></p>
+    <div class="actions" id="ns-act"><button type="button" class="b-ns" id="ns-lire">Lire et signer</button></div>
+    <p class="pied" id="ns-etat" hidden></p>
+  </section>
+  <section class="ecran" id="ns-sig" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div><h1>Signer la note</h1><span class="note" style="font-size:13px" id="ns-snum"></span></div></div>
+    <div class="panneau"><label class="case"><input type="checkbox" id="ns-coche"><span><b>J'ai pris connaissance de cette note de service.</b></span></label></div>
+    <div class="panneau"><h2>Signature</h2>
+      <div class="sig"><canvas id="ns-can"></canvas><span class="vide-sig" id="ns-vide">Signez ici avec le doigt</span></div>
+      <div class="actions"><button type="button" class="sec mini" id="ns-eff">Effacer la signature</button></div></div>
+    <p class="note" id="ns-smsg"></p>
+    <div class="actions"><button type="button" class="b-ns" id="ns-signer">Signer</button></div>
+    <div class="actions"><button type="button" class="ns-ref" id="ns-refuser">Je refuse de signer</button></div>
+    <div class="panneau" id="ns-refbox" hidden><h2>Refuser de signer</h2><p class="note" style="margin:0">Votre refus est enregistré et le bureau en est prévenu. Vous pouvez donner la raison (facultatif).</p>
+      <textarea id="ns-motif" rows="3" maxlength="300" placeholder="Raison du refus (facultatif)"></textarea>
+      <div class="deux"><button type="button" class="sec" id="ns-ref-non">Revenir</button><button type="button" class="ns-ref2" id="ns-ref-ok">Confirmer le refus</button></div></div>
+  </section>
+  <section class="ecran" id="ns-liste" hidden>
+    <div class="titre"><button type="button" class="retour" data-retour aria-label="Retour"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><div><h1>Notes de service</h1><span class="note" style="font-size:13px" id="ns-lsous">Notes en vigueur</span></div></div>
+    <div class="panneau" id="ns-l"><p class="note">Chargement…</p></div>
+    <p class="pied">Touchez une note pour la relire ou ouvrir le PDF. Les numéros peuvent sauter : notes d'une autre société du groupe.</p>
+  </section>
+  <section class="ecran" id="tab-scan" hidden>
+    <div class="titre"><div><h1>Tablette de l'atelier</h1><span class="note" style="font-size:13px" id="tab-soc"></span></div></div>
+    <div class="panneau" style="align-items:center;text-align:center;padding:40px 16px"><svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#455a64" stroke-width="1.4" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="11" r="2.2"></circle><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14 10h5M14 13h4"></path></svg>
+      <div style="font-size:28px;font-weight:800;margin-top:10px">Scannez votre badge</div><div class="note" style="font-size:16px">avec la douchette, pour ouvrir votre espace GBH</div>
+      <input id="tab-in" autocomplete="off" spellcheck="false" aria-label="Code du badge" style="position:absolute;opacity:0;width:1px;height:1px;left:-10px">
+      <p class="note" id="tab-msg"></p></div>
+  </section>
   <section class="ecran" id="accueil" hidden>
     <div class="tete-acc">
       <div>
@@ -334,6 +386,7 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
       <span id="acc-oubli-t"></span>
     </button>
+    <button type="button" class="bandeau ns-info" id="acc-ns" hidden style="text-align:left"><b>Une note de service est à signer</b><br>Touchez ici pour la lire. Le reste de l'appli s'ouvre après votre signature.</button>
     <button type="button" class="gros g-h" id="go-heures" data-go="heures" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
       <span><b>Mes heures</b><small id="go-heures-t">Ma journée à confirmer</small></span>
@@ -361,6 +414,10 @@
     <button type="button" class="gros g-ac" id="go-acompte" data-go="acompte" hidden>
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6"></path></svg>
       <span><b>Demande d'acompte</b><small>Une avance sur mon salaire</small></span>
+    </button>
+    <button type="button" class="gros g-ns" id="go-ns" data-go="ns-liste" hidden>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"></path><path d="M14 3v5h5M10 12h6M10 16h6"></path></svg>
+      <span><b>Notes de service</b><small id="go-ns-t"></small></span>
     </button>
     <p class="note err" id="acc-msg"></p>
   </section>
@@ -695,12 +752,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.20"></script>
-<script src="app.js?v=3.20"></script>
+<script src="config.js?v=3.21"></script>
+<script src="app.js?v=3.21"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.20';
+  var V = '3.21';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };
