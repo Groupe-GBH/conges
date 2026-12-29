@@ -14,6 +14,8 @@
 <link rel="icon" href="icon-192.png">
 <!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- V3.16 du 26/12/2026 : réglages par téléphone (#test=1, #serveur=nouveau), écran « Mise à jour en cours », villes plus rapides -->
+<!-- V3.23 du 29/12/2026 : tablette en MODE TEST : badge lu avec l'appareil photo -->
+<!-- V3.22 du 29/12/2026 : surlignage des notes de service -->
 <!-- V3.21 du 29/12/2026 : notes de service (lecture, signature, refus), tablette de l'atelier (badge) -->
 <!-- V3.20 du 29/12/2026 : restaurant : midi / soir et collègues présents -->
 <!-- V3.19 du 29/12/2026 : cartes (anniversaire, vœux, bienvenue) -->
@@ -128,7 +130,7 @@
   .g-ns{background:var(--ns);} #ns,#ns-sig,#ns-liste,#tab-scan{--band:var(--ns);}
   .b-ns{background:var(--ns);border-color:var(--ns);color:#fff;min-height:52px;font-size:17px;width:100%}
   .ns-num{font-size:12.5px;font-weight:800;color:var(--ns);letter-spacing:.03em}.ns-t{font-size:20px;font-weight:800;line-height:1.25;margin:2px 0}.ns-m{font-size:13px;color:var(--gris)}
-  .ns-txt{font-size:16px;line-height:1.55}.ns-txt h3{font-size:16.5px;margin:12px 0 4px}.ns-txt h4{font-size:15.5px;margin:10px 0 3px}.ns-txt p{margin:0 0 8px}.ns-txt ul,.ns-txt ol{margin:6px 0;padding-left:22px}
+  .ns-txt mark{background:#ffe94d;padding:0 1px}.ns-txt{font-size:16px;line-height:1.55}.ns-txt h3{font-size:16.5px;margin:12px 0 4px}.ns-txt h4{font-size:15.5px;margin:10px 0 3px}.ns-txt p{margin:0 0 8px}.ns-txt ul,.ns-txt ol{margin:6px 0;padding-left:22px}
   .ns-img img{width:100%;height:auto;border:1px solid var(--trait);border-radius:8px;display:block;margin-bottom:8px;touch-action:pinch-zoom}
   .ns-pdf{background:#fff;color:var(--ns);border:1.5px solid var(--ns)}
   .ns-info{background:var(--ns-c);color:#263238;border:1px solid var(--ns-t)}
@@ -752,12 +754,12 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.21"></script>
-<script src="app.js?v=3.21"></script>
+<script src="config.js?v=3.23"></script>
+<script src="app.js?v=3.23"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.21';
+  var V = '3.23';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

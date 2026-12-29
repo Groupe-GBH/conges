@@ -1,5 +1,7 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.23 du 29/12/2026 : tablette de l'atelier en MODE TEST : bouton « Scanner avec l'appareil photo » pour essayer sans douchette.
+   V3.22 du 29/12/2026 : texte surligné des notes de service affiché.
    V3.21 du 29/12/2026 : notes de service : la note à signer s'ouvre et bloque l'appli (sauf arrêt maladie et pointage) jusqu'à la signature
      ou au refus ; tuile et liste « Notes de service » ; tablette de l'atelier (#tab=…) : le badge ouvre l'espace du salarié, fermé après 2 min.
    V3.20 du 29/12/2026 : note de frais « Restaurant » : midi ou soir ; le midi, collègues présents (panier et ticket retirés ce jour-là).
@@ -32,7 +34,7 @@
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.23";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -1872,14 +1874,17 @@ window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index
     JSQR = new Promise(function (ok, ko) { var sc = document.createElement("script"); sc.src = "jsqr.js?v=" + window.APP_VERSION; sc.onload = function () { window.jsQR ? ok(window.jsQR) : ko(); }; sc.onerror = function () { JSQR = null; ko(); }; document.head.appendChild(sc); });
     return JSQR;
   }
-  function ouvrirCamera() {
-    msg("pt-msg", "");
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("pt-taper").click(); msg("pt-msg", "Pas d'appareil photo ici : tapez le code imprimé sous le QR code."); return; }
+  /** o (V3.23, facultatif) : {titre, code(txt), echec(message)} pour lire un autre QR code que les fiches de tâches (badge sur la tablette en MODE TEST). */
+  function ouvrirCamera(o) {
+    o = o && o.code ? o : null;
+    var echec = o ? o.echec : function (t) { $("pt-taper").click(); msg("pt-msg", t, /refusé|impossible/.test(t) ? "err" : ""); };
+    if (!o) msg("pt-msg", "");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { echec(o ? "Pas d'appareil photo ici." : "Pas d'appareil photo ici : tapez le code imprimé sous le QR code."); return; }
     var box = el("div", "pt-cam"), v = el("video"), vise = el("div", "vise"), bas = el("div", "bas"), an = el("button", "", "Annuler"), tp = el("button", "", "Taper le code de la fiche");
     v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.muted = true; an.type = tp.type = "button";
-    bas.appendChild(el("p", "", "Visez le QR code de la fiche de tâche")); bas.appendChild(tp); bas.appendChild(an);
+    bas.appendChild(el("p", "", o ? o.titre : "Visez le QR code de la fiche de tâche")); if (!o) bas.appendChild(tp); bas.appendChild(an);
     box.appendChild(v); box.appendChild(vise); box.appendChild(bas); document.body.appendChild(box);
-    CAM = {box: box, v: v, flux: null, fin: false};
+    CAM = {box: box, v: v, flux: null, fin: false, code: o ? o.code : envoyerScan, echec: echec};
     try { history.pushState({e: ECRAN, cam: 1}, ""); } catch (e) {}
     an.addEventListener("click", function () { quitterCamera(); });
     tp.addEventListener("click", function () { quitterCamera(function () { $("pt-taper").click(); }); });
@@ -1887,7 +1892,7 @@ window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index
       if (!CAM || CAM.fin) { flux.getTracks().forEach(function (t) { t.stop(); }); return; }
       CAM.flux = flux; v.srcObject = flux; var p = v.play(); if (p && p.catch) p.catch(function () {});
       lireQr();
-    }, function () { quitterCamera(); msg("pt-msg", "Appareil photo refusé : autorisez-le dans les réglages du navigateur, ou tapez le code imprimé sous le QR code.", "err"); $("pt-taper").click(); });
+    }, function () { quitterCamera(); echec(o ? "Appareil photo refusé : autorisez-le dans les réglages du navigateur." : "Appareil photo refusé : autorisez-le dans les réglages du navigateur, ou tapez le code imprimé sous le QR code."); });
   }
   /** Ferme l'appareil photo tout de suite, retire son étape de l'historique, puis lance « ensuite » (une fois l'historique à jour). */
   function quitterCamera(ensuite) { if (!CAM) { if (ensuite) ensuite(); return; } fermerCamera(); CAM_POP = ensuite || function () {}; history.back(); }
@@ -1898,7 +1903,7 @@ window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index
   }
   function lireQr() {
     var cam = CAM; if (!cam) return;
-    var trouve = function (txt) { if (!CAM || CAM !== cam || cam.fin) return; try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {} quitterCamera(function () { envoyerScan(txt); }); };
+    var trouve = function (txt) { if (!CAM || CAM !== cam || cam.fin) return; try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {} var f = cam.code || envoyerScan; quitterCamera(function () { f(txt); }); };
     if ("BarcodeDetector" in window) {
       var det; try { det = new window.BarcodeDetector({formats: ["qr_code"]}); } catch (e) { det = null; }
       if (det) {
@@ -1918,7 +1923,7 @@ window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index
         if (r && r.data) trouve(r.data); else setTimeout(tour, 250);
       };
       tour();
-    }, function () { quitterCamera(); msg("pt-msg", "Lecture du QR code impossible sur ce téléphone : tapez le code imprimé sous le QR code.", "err"); $("pt-taper").click(); });
+    }, function () { var e = cam.echec; quitterCamera(); e(cam.code !== envoyerScan ? "Lecture du QR code impossible sur cet appareil." : "Lecture du QR code impossible sur ce téléphone : tapez le code imprimé sous le QR code."); });
   }
   function envoyerScan(txt) {
     var code = codeDe(txt);
@@ -2226,12 +2231,17 @@ window.APP_VERSION = "3.21";   // doit être égal au numéro « ?v= » de index
     montrer("tab-scan"); var inp = $("tab-in"), garder = function () { if (ECRAN === "tab-scan") setTimeout(function () { inp.focus(); }, 50); };
     inp.addEventListener("blur", garder); document.addEventListener("click", garder); garder();
     poster(API, {a: "tabVerif", d: {t: TAB}}).then(function (v) { $("tab-soc").textContent = v.nom + " · " + v.societeNom; }, function (e) { msg("tab-msg", e.message, "err"); });
-    inp.addEventListener("keydown", function (ev) {
-      if (ev.key !== "Enter") return; ev.preventDefault(); var b = inp.value.trim(); inp.value = ""; if (!b) return;
-      msg("tab-msg", "Ouverture…");
+    function envoyerBadge(b) {
+      b = String(b || "").trim(); if (!b) return; msg("tab-msg", "Ouverture…");
       poster(API, {a: "tabBadge", d: {t: TAB, badge: b}}).then(function (v) { try { sessionStorage.setItem("tabCle", v.k); } catch (e) {} location.reload(); },
         function (e) { msg("tab-msg", e.reseau ? "Pas de réseau : réessayez." : e.message, "err"); });
-    });
+    }
+    inp.addEventListener("keydown", function (ev) { if (ev.key !== "Enter") return; ev.preventDefault(); var b = inp.value; inp.value = ""; envoyerBadge(b); });
+    if (SIMULATION) {   // V3.23 : MODE TEST seulement (essai sans douchette) : badge lu avec l'appareil photo
+      var bc = el("button", "sec", "Pas de douchette ? Scanner avec l'appareil photo (essai)"); bc.type = "button"; bc.id = "tab-cam"; bc.style.cssText = "margin-top:22px;min-height:50px;font-size:16px;color:#455a64;border-color:#455a64";
+      $("tab-msg").parentNode.insertBefore(bc, $("tab-msg"));
+      bc.addEventListener("click", function () { ouvrirCamera({titre: "Visez le QR code de votre badge", code: envoyerBadge, echec: function (t) { msg("tab-msg", t, "err"); }}); });
+    }
   }
   function demarrer() {
     majReseau(); $("modeTest").hidden = !SIMULATION || TEST_TEL || NOUVEAU_TEL; bandeauTel();
