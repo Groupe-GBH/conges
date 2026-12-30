@@ -14,6 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <!-- V3.15 du 23/12/2026 : « Pointer un chantier » (scan des fiches de tâches Gerexia) pour les salariés « Chantier » -->
 <!-- V3.16 du 26/12/2026 : réglages par téléphone (#test=1, #serveur=nouveau), écran « Mise à jour en cours », villes plus rapides -->
+<!-- V3.24 du 29/12/2026 : aide en ukrainien (traduction sous le français, case « Aide en ukrainien » de la fiche) -->
 <!-- V3.23 du 29/12/2026 : tablette en MODE TEST : badge lu avec l'appareil photo -->
 <!-- V3.22 du 29/12/2026 : surlignage des notes de service -->
 <!-- V3.21 du 29/12/2026 : notes de service (lecture, signature, refus), tablette de l'atelier (badge) -->
@@ -316,6 +317,9 @@
   .etapes i{width:9px;height:9px;border-radius:50%;background:#d6dcd7;display:inline-block;} .etapes i.on{background:#1e6b4c;} .etapes i.non{background:#a3241b;}
   .vide{color:var(--gris);text-align:center;padding:12px 0;}
   #ecran-cle textarea{min-height:90px;}
+/* V3.24 : aide en ukrainien */
+.ua-g{display:inline-flex;flex-direction:column;align-items:inherit;text-align:inherit}
+.ua{display:block;font-size:.8em;font-weight:400;font-style:normal;color:inherit;opacity:.7;line-height:1.25;margin-top:1px;letter-spacing:0;text-transform:none}
 </style>
 </head>
 <body>
@@ -754,12 +758,13 @@
 
   <p class="pied" id="version"></p>
 </div>
-<script src="config.js?v=3.23"></script>
-<script src="app.js?v=3.23"></script>
+<script src="config.js?v=3.24"></script>
+<script src="ua.js?v=3.24"></script>
+<script src="app.js?v=3.24"></script>
 <script>
 /* V3.2 — garde-fou : si le téléphone a chargé un app.js d'une autre version que cette page, on vide l'ancien cache et on recharge une fois. */
 (function () {
-  var V = '3.23';
+  var V = '3.24';
   if (window.APP_VERSION === V) return;
   try { if (sessionStorage.getItem('majForcee') === V) return; sessionStorage.setItem('majForcee', V); } catch (e) { return; }
   var fin = function () { location.reload(); };

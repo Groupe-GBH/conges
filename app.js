@@ -1,5 +1,6 @@
 /* =====================================================================
    Mon espace GBH — V3 du 12/12/2026 (nouveau classeur GBH : notes de frais, congés et heures dans une seule base)
+   V3.24 du 29/12/2026 : aide en ukrainien (ua.js) : traduction sous le français pour un salarié qui apprend la langue.
    V3.23 du 29/12/2026 : tablette de l'atelier en MODE TEST : bouton « Scanner avec l'appareil photo » pour essayer sans douchette.
    V3.22 du 29/12/2026 : texte surligné des notes de service affiché.
    V3.21 du 29/12/2026 : notes de service : la note à signer s'ouvre et bloque l'appli (sauf arrêt maladie et pointage) jusqu'à la signature
@@ -34,7 +35,7 @@
    V3.17 (28/12/2026) — congés d'UN SEUL jour (Du = Au) : une seule liste « Ce jour-là » (journée entière / matin seulement /
      après-midi seulement) au lieu de « Premier jour » et « Dernier jour ». Même envoi au serveur qu'avant.
    ===================================================================== */
-window.APP_VERSION = "3.23";   // doit être égal au numéro « ?v= » de index.html
+window.APP_VERSION = "3.24";   // doit être égal au numéro « ?v= » de index.html
 (function () {
   "use strict";
   // adresse du serveur pas encore collée dans config.js : message clair au lieu de « Pas de réseau »
@@ -380,6 +381,7 @@ window.APP_VERSION = "3.23";   // doit être égal au numéro « ?v= » de index
     return api("accueil", SIMULATION ? {simulation: true} : undefined).then(function (d) {   // V3.21 : MODE TEST → notes d'essai visibles
       var avantH = ACC && ACC.heures ? JSON.stringify(ACC.heures) : "";
       ACC = d; ecrire(K("acc"), JSON.stringify(d)); $("maj").hidden = true; msg("acc-msg", "");
+      if (window.UA) UA.activer(!!d.ua);   // V3.24 : aide en ukrainien (case de la fiche)
       recevoirNs(d.ns);   // V3.21 : avant l'accueil (tuiles grisées si une note est à signer)
       afficherAccueil(); afficherListe(); if (CJ_PRET === false) preparerConges();
       cartes(d.cartes);   // V3.19
@@ -2254,6 +2256,7 @@ window.APP_VERSION = "3.23";   // doit être égal au numéro « ?v= » de index
     try { revenir = (history.state && history.state.e) || ""; } catch (e) {}
     if (!revenir) try { history.replaceState({e: "accueil"}, ""); } catch (e) {}
     ACC = lireJson(K("acc"), null); HC = lireJson(K("heures"), null);
+    if (window.UA && ACC && ACC.ua) UA.activer(true);   // V3.24
     if (HC && HC.lundi !== lundiDe(ajd())) { garderSem(HC); HC = null; }   // semaine passée : on attend la nouvelle
     if (HC && HC.aujourdhui !== ajd()) {   // gardée d'un autre jour de la semaine : « aujourd'hui » avance tout de suite
       var a0 = HC.aujourdhui; HC.aujourdhui = ajd();
